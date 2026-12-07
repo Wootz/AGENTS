@@ -334,9 +334,28 @@ public interface IUnitOfWork
     /// Commit 本次 use case 所有待處理的持久化操作。
     /// 實作必須將交易邊界留在 Persistence 內，
     /// 不得把 EF Core 或 SQL 的交易型別暴露給 Domain / Application。
+    /// 樂觀鎖衝突時拋出 ConcurrencyConflictException（Application/Common）。
     /// </summary>
     Task CommitAsync(CancellationToken cancellationToken = default);
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FILE: Application/Common/ConcurrencyConflictException.cs   (both models)
+//
+// Application cannot reference EF Core, so AppUnitOfWork translates
+// DbUpdateConcurrencyException into this type. A handler that expects a
+// conflict (a property configured with IsConcurrencyToken()) catches it and
+// returns a failed Result; anywhere else it stays uncaught and becomes 500.
+// ─────────────────────────────────────────────────────────────────────────────
+
+namespace YourProject.Application.Common;
+
+/// <summary>
+/// 樂觀鎖衝突：commit 時資料已被另一個 request 修改。
+/// Persistence 把 EF Core 的 DbUpdateConcurrencyException 轉成這個型別，Application 才能處理而不必引用 EF。
+/// </summary>
+public sealed class ConcurrencyConflictException(string message, Exception innerException)
+    : Exception(message, innerException);
 
 // ── Rich EF + Dapper/raw SQL UnitOfWork reference implementation ─────────────
 
@@ -345,6 +364,7 @@ public interface IUnitOfWork
 // using Microsoft.EntityFrameworkCore.Storage;
 // using YourProject.Domain.Events;          // IHasDomainEvents
 // using YourProject.Domain.Interfaces;      // IUnitOfWork, IDomainEventDispatcher
+// using YourProject.Application.Common;     // ConcurrencyConflictException
 //
 // public sealed class AppUnitOfWork(WriteDbContext dbContext, IDomainEventDispatcher dispatcher)
 //     : IUnitOfWork, IAsyncDisposable
@@ -386,36 +406,44 @@ public interface IUnitOfWork
 //         //    也就是 Dapper/raw SQL repository 呼叫過 EnsureTransactionAsync()——
 //         //    才需要明確的交易。單獨的 SaveChangesAsync 本身就是 atomic，
 //         //    每個 use case 都開交易只會多一次 BEGIN/COMMIT 往返，並延長佔用連線的時間。
-//         if (_transaction is null)
+//         try
 //         {
-//             await dbContext.SaveChangesAsync(cancellationToken);
-//         }
-//         else
-//         {
-//             try
+//             if (_transaction is null)
 //             {
 //                 await dbContext.SaveChangesAsync(cancellationToken);
-//                 await _transaction.CommitAsync(cancellationToken);
 //             }
-//             catch
+//             else
 //             {
-//                 // Rollback 本身也可能失敗——連線可能已斷，或伺服器已中止交易。
-//                 // 吞掉這個例外：呼叫端需要看到的是「原始」例外，
-//                 // 讓 rollback 的例外往外拋會掩蓋真正的失敗原因。
-//                 try { await _transaction.RollbackAsync(cancellationToken); }
-//                 catch { /* 保留原始例外作為回報的失敗原因 */ }
-//                 throw;
+//                 try
+//                 {
+//                     await dbContext.SaveChangesAsync(cancellationToken);
+//                     await _transaction.CommitAsync(cancellationToken);
+//                 }
+//                 catch
+//                 {
+//                     // Rollback 本身也可能失敗——連線可能已斷，或伺服器已中止交易。
+//                     // 吞掉這個例外：呼叫端需要看到的是「原始」例外，
+//                     // 讓 rollback 的例外往外拋會掩蓋真正的失敗原因。
+//                     try { await _transaction.RollbackAsync(cancellationToken); }
+//                     catch { /* 保留原始例外作為回報的失敗原因 */ }
+//                     throw;
+//                 }
+//                 finally
+//                 {
+//                     // 不論成敗都要釋放：已 commit 或已 rollback 的交易無法重用。
+//                     // 若不清空，同一個 scope 內第二次 CommitAsync() 會重用已結束的交易
+//                     // （EnsureTransactionAsync 的 ??= 會交回那個失效的交易），
+//                     // 拋出「This transaction has completed; it is no longer usable」。
+//                     // 在同一個 scope 內處理多個 use case 的批次作業會立刻踩到。
+//                     await _transaction.DisposeAsync();
+//                     _transaction = null;
+//                 }
 //             }
-//             finally
-//             {
-//                 // 不論成敗都要釋放：已 commit 或已 rollback 的交易無法重用。
-//                 // 若不清空，同一個 scope 內第二次 CommitAsync() 會重用已結束的交易
-//                 // （EnsureTransactionAsync 的 ??= 會交回那個失效的交易），
-//                 // 拋出「This transaction has completed; it is no longer usable」。
-//                 // 在同一個 scope 內處理多個 use case 的批次作業會立刻踩到。
-//                 await _transaction.DisposeAsync();
-//                 _transaction = null;
-//             }
+//         }
+//         catch (DbUpdateConcurrencyException ex)
+//         {
+//             // Application 不能引用 EF Core，轉成 Application 層的例外交給 handler 處理。
+//             throw new ConcurrencyConflictException("資料已被其他請求修改。", ex);
 //         }
 //
 //         // 3. 只有在 DB 交易成功 commit 後才派送 in-process domain event。

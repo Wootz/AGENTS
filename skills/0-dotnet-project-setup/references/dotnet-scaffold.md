@@ -41,8 +41,9 @@ Key principles:
 ├── .gitignore
 ├── README.md
 ├── docs/
-│   └── agents/
-│       └── dotnet-rules.md                      # Full .NET development rules copied from this skill
+│   ├── agents/
+│   │   └── dotnet-rules.md                      # Full .NET development rules copied from this skill
+│   └── frontend-integration.md                  # Auth = JWT only: the frontend contract (dotnet-auth-jwt.md)
 ├── src/
 │   ├── <ProjectName>.Domain/                   # DDD Domain layer — zero framework dependencies
 │   │   ├── Common/                             # Result<T>, Result, Error, ErrorType (domain operation outcomes)
@@ -57,6 +58,7 @@ Key principles:
 │   ├── <ProjectName>.Application/              # Use cases — commands, queries, handlers, validators, mappers
 │   │   ├── Cqrs/
 │   │   │   └── CQRS.cs                         # CQRS core — ICommand/IQuery/IHandler, dispatchers, AddCqrs (ns .Application.Cqrs)
+│   │   ├── Common/                             # ConcurrencyConflictException; Auth = JWT: SecureToken, AuthSessionSettings
 │   │   ├── Commands/
 │   │   ├── Queries/
 │   │   ├── EventHandlers/                      # Domain event handlers
@@ -66,6 +68,8 @@ Key principles:
 │   │   ├── Mappers/                            # Mapperly mapper classes
 │   │   └── <ProjectName>.Application.csproj
 │   ├── <ProjectName>.Infrastructure/           # External integrations (email, storage, queues)
+│   │   ├── DependencyInjection.cs              # AddInfrastructure(): TimeProvider, HybridCache + L2, integrations
+│   │   ├── Auth/                               # Auth = JWT: AuthSessionCache, UserCredentialValidator
 │   │   ├── Services/
 │   │   └── <ProjectName>.Infrastructure.csproj
 │   ├── <ProjectName>.Persistence/             # EF Core contexts, Repositories, Unit of Work
@@ -80,9 +84,10 @@ Key principles:
 │   │   ├── UnitOfWork/
 │   │   └── <ProjectName>.Persistence.csproj
 │   └── <ProjectName>.Api/                     # Entry point — routes, middleware
+│       ├── Auth/                               # Auth = JWT: JwtOptions, JwtAuthentication, TokenService, AuthCookies, AuthTokenBody
 │       ├── Endpoints/                          # IEndpoint.cs, ErrorExtensions.cs (the only ErrorType → HTTP status mapping)
-│       │   └── {Group}/                        # {Group}Group.cs (Route Group) + one class per endpoint
-│       ├── Middlewares/
+│       │   └── {Group}/                        # {Group}Group.cs (Route Group) + one class per endpoint; Auth/ for JWT
+│       ├── Middlewares/                        # Auth = JWT: XsrfValidationMiddleware
 │       ├── Program.cs
 │       ├── appsettings.json
 │       ├── appsettings.Development.json
@@ -244,6 +249,15 @@ dotnet add tests/<ProjectName>.IntegrationTests/ package Microsoft.AspNetCore.Mv
 #    (Infrastructure owns the AddHttpClient + AddStandardResilienceHandler registrations)
 dotnet add src/<ProjectName>.Infrastructure/ package Microsoft.Extensions.Http.Resilience
 
+# 8a. HybridCache — standard in every project; Infrastructure registers it with exactly one L2
+dotnet add src/<ProjectName>.Infrastructure/ package Microsoft.Extensions.Caching.Hybrid
+#    L2, db cache (default) : SQL Server → Microsoft.Extensions.Caching.SqlServer
+#                             PostgreSQL → Microsoft.Extensions.Caching.Postgres  (own 1.x line, not tied to the .NET major)
+#    L2, --redis-cache      : Microsoft.Extensions.Caching.StackExchangeRedis
+
+# 8b. Auth — --auth jwt (default) only; --auth external installs nothing here
+dotnet add src/<ProjectName>.Api/ package Microsoft.AspNetCore.Authentication.JwtBearer
+
 # 9. OpenTelemetry — only with --otel otlp (--otel none installs nothing here)
 #    dotnet add src/<ProjectName>.Api/ package OpenTelemetry.Extensions.Hosting
 #    dotnet add src/<ProjectName>.Api/ package OpenTelemetry.Instrumentation.AspNetCore
@@ -323,9 +337,17 @@ dotnet add src/<ProjectName>.Infrastructure/ package Microsoft.Extensions.Http.R
     <PackageVersion Include="FluentValidation"                               Version="LATEST_STABLE" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="LATEST_STABLE" />
 
-    <!-- 快取：HybridCache 不在 shared framework 內。確定需要快取時，          -->
-    <!-- 加入 Microsoft.Extensions.Caching.Hybrid 並呼叫 AddHybridCache()。       -->
-    <!-- <PackageVersion Include="Microsoft.Extensions.Caching.Hybrid" Version="LATEST_STABLE" /> -->
+    <!-- 快取：HybridCache 為標配（不在 shared framework 內），L2 擇一 -->
+    <PackageVersion Include="Microsoft.Extensions.Caching.Hybrid"           Version="LATEST_STABLE" />
+    <!-- L2 = db cache（預設）：SQL Server -->
+    <!-- <PackageVersion Include="Microsoft.Extensions.Caching.SqlServer"         Version="LATEST_STABLE" /> -->
+    <!-- L2 = db cache（預設）：PostgreSQL -->
+    <!-- <PackageVersion Include="Microsoft.Extensions.Caching.Postgres"          Version="LATEST_STABLE" /> -->
+    <!-- L2 = Redis -->
+    <!-- <PackageVersion Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="LATEST_STABLE" /> -->
+
+    <!-- 驗證：Auth = JWT（預設）時加入 -->
+    <!-- <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer"  Version="LATEST_STABLE" /> -->
 
     <!-- 資料存取：EF Core——Persistence 需要 base + Relational（設定 API + migrations） -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore"                  Version="LATEST_STABLE" />
@@ -367,7 +389,7 @@ dotnet add src/<ProjectName>.Infrastructure/ package Microsoft.Extensions.Http.R
 
 ## Api Entry Point (`Program.cs`)
 
-The template below is the `--otel none` version. With `--otel otlp`, apply the replacement in **OpenTelemetry (`--otel otlp`)** below. In both, replace `<ProjectName>` with the real project name.
+The template below is the `--otel none` version. With `--otel otlp`, apply the replacement in **OpenTelemetry (`--otel otlp`)** below. With Auth = JWT, apply `dotnet-auth-jwt.md` → `Program.cs` additions. In all cases, replace `<ProjectName>` with the real project name.
 
 ```csharp
 using System.Diagnostics;
@@ -404,9 +426,6 @@ try
     // OpenAPI（Microsoft.AspNetCore.OpenApi + Scalar UI）
     builder.Services.AddOpenApi();
 
-    // 快取：僅在專案確認需要快取時註冊 HybridCache。
-    // builder.Services.AddHybridCache();
-
     // 驗證（FluentValidation——validator 定義於 Application 專案）
     // builder.Services.AddValidatorsFromAssembly(typeof(SomeValidator).Assembly);
     // 注意：endpoint 以 IValidator<T>.ValidateAsync() 手動驗證，失敗時回傳 Results.ValidationProblem(...)。
@@ -416,7 +435,7 @@ try
 
     // TODO: builder.Services.AddCqrs(typeof(SomeHandler).Assembly);
     // TODO: builder.Services.AddPersistence(builder.Configuration); // 註冊 WriteDbContext（寫入）+ ReadDbContext（讀取）
-    // TODO: builder.Services.AddInfrastructure(builder.Configuration);
+    builder.Services.AddInfrastructure(builder.Configuration); // TimeProvider、HybridCache + L2 等
 
     var app = builder.Build();
 
@@ -937,6 +956,89 @@ The generated table has `PRIMARY KEY NONCLUSTERED ([Id])` and a unique clustered
 
 ---
 
+## HybridCache
+
+Standard in every project (`dotnet-rules.md` → Caching). `AddInfrastructure()` registers `TimeProvider`, `HybridCache` and exactly one L2:
+
+```csharp
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+
+        // HybridCache（標配）：L1 為記憶體，L2 為 db cache（Write 連線上的 dbo.DistributedCache 資料表）
+        services.AddHybridCache();
+        services.AddDistributedSqlServerCache(options =>
+        {
+            options.ConnectionString = configuration.GetConnectionString("Write");
+            options.SchemaName = "dbo";
+            options.TableName = "DistributedCache";
+        });
+
+        return services;
+    }
+}
+```
+
+Replace the `AddDistributedSqlServerCache` call for the other L2s:
+
+```csharp
+        // PostgreSQL db cache：資料表 public.distributed_cache 由套件在第一次使用時建立（連線帳號需要建表權限）
+        services.AddDistributedPostgresCache(options =>
+        {
+            options.ConnectionString = configuration.GetConnectionString("Write");
+            options.SchemaName = "public";
+            options.TableName = "distributed_cache";
+            options.CreateIfNotExists = true;
+        });
+
+        // Redis（--redis-cache）：連線字串 ConnectionStrings:Redis
+        services.AddStackExchangeRedisCache(options =>
+            options.Configuration = configuration.GetConnectionString("Redis"));
+```
+
+### Cache table and first migration
+
+Create the first migration during scaffolding whenever the model or the cache needs a table — SQL Server with db cache, or Auth = JWT (`AuthSessions`). PostgreSQL db cache creates its own table; Redis needs none; with neither JWT nor a SQL Server cache there is nothing to migrate yet.
+
+```bash
+dotnet ef migrations add InitialCreate --context WriteDbContext \
+  --project src/<ProjectName>.Persistence --startup-project src/<ProjectName>.Api
+```
+
+`dotnet ef migrations add` does not connect to the database, so the empty committed connection string is enough. For SQL Server db cache, add the cache table to that migration by hand — it is not part of the EF model. The schema is the one `dotnet sql-cache create` produces:
+
+```csharp
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            // HybridCache 的 L2（db cache）：Microsoft.Extensions.Caching.SqlServer 使用的資料表，
+            // 結構與 `dotnet sql-cache create` 產生的相同；不在 EF model 裡，所以手寫 SQL。
+            migrationBuilder.Sql("""
+                CREATE TABLE [dbo].[DistributedCache] (
+                    [Id] nvarchar(449) COLLATE SQL_Latin1_General_CP1_CS_AS NOT NULL,
+                    [Value] varbinary(max) NOT NULL,
+                    [ExpiresAtTime] datetimeoffset NOT NULL,
+                    [SlidingExpirationInSeconds] bigint NULL,
+                    [AbsoluteExpiration] datetimeoffset NULL,
+                    CONSTRAINT [PK_DistributedCache] PRIMARY KEY ([Id])
+                );
+                CREATE NONCLUSTERED INDEX [Index_ExpiresAtTime] ON [dbo].[DistributedCache] ([ExpiresAtTime]);
+                """);
+
+            // …EF 產生的 CreateTable（例如 AuthSessions）
+        }
+
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.Sql("DROP TABLE [dbo].[DistributedCache];");
+
+            // …EF 產生的 DropTable
+        }
+```
+
+---
+
 ## Environment & Configuration
 
 `appsettings.json` (production defaults):
@@ -982,6 +1084,8 @@ The generated table has `PRIMARY KEY NONCLUSTERED ([Id])` and a unique clustered
 }
 ```
 
+With `--redis-cache`, `ConnectionStrings` also holds `"Redis": ""`. With Auth = JWT, both files gain the `Jwt` section (and Development the `Cors` section) from `dotnet-auth-jwt.md` → `appsettings` additions.
+
 `Write` and `Read` are always both present and both consumed — `WriteDbContext` binds to `Write`, `ReadDbContext` to `Read` (SKILL.md item 4). With no replica they hold the same value, so adding a replica later is a config change rather than a rename across every environment and secret store.
 
 `appsettings.Development.json` (full file — overrides production defaults):
@@ -1017,6 +1121,8 @@ Logging and telemetry settings that vary per deployment are also environment var
 
 - `Serilog__WriteTo__File__Args__path` — points the log file at persistent storage; works because `WriteTo` uses named keys.
 - `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_PROTOCOL` — `--otel otlp` only; select the backend.
+- `ConnectionStrings__Redis` — `--redis-cache` only.
+- `Jwt__SigningKey` — Auth = JWT; random, at least 32 bytes. Committed files leave every secret empty with one exception: `appsettings.Development.json` carries the placeholder signing key so a fresh clone runs, and outside Development that placeholder fails startup.
 
 If automated auth tests require test backdoors, add a non-production-only `Testing` config section (for example `FixedOtp` or `EnableTestUserHeader`) and middleware that rejects those bypasses outside Development/Test environments. Do not scaffold this by default.
 
@@ -1061,28 +1167,62 @@ public sealed class EndpointLocationTests(WebApplicationFactory<Program> factory
 
 Framework routes (OpenAPI, Scalar) belong to other assemblies and are ignored. Under the FastEndpoints variant this test is not needed: the framework only discovers `Endpoint<>` classes.
 
-### WebApplicationFactory — two traps that cost real debugging time
+### WebApplicationFactory — three traps that cost real debugging time
 
 **1. Inject test configuration with `UseSetting`, not `ConfigureAppConfiguration`.**
 
-Secrets are empty strings in the committed `appsettings.*.json` by policy, and `ConfigureAppConfiguration` sources are overridden by the application's own `appsettings.{Environment}.json` — so the app reads the empty value back. Nothing fails at startup: DI resolves, the host builds, and every DI-level test passes. Only actual HTTP requests return 500, from deep inside a component that received an empty key (for example `IDX10703: ... key length is zero` from JWT). The symptom is far from the cause.
+Secrets are empty strings in the committed `appsettings.*.json` by policy (the Development JWT placeholder aside), and `ConfigureAppConfiguration` sources are overridden by the application's own `appsettings.{Environment}.json` — so the app reads the empty value back. Nothing fails at startup: DI resolves, the host builds, and every DI-level test passes. Only actual HTTP requests return 500, from deep inside a component that received an empty key (for example `IDX10703: ... key length is zero` from JWT). The symptom is far from the cause.
 
 `UseSetting` takes precedence over file-based sources:
 
 ```csharp
-public sealed class ApiFactory : WebApplicationFactory<Program>
+public class ApiFactory : WebApplicationFactory<Program>
 {
+    internal const string TestSigningKey = "integration-test-signing-key-value-at-least-32-chars";
     private const string TestConnectionString = "Host=localhost;Database=app_test;Username=postgres;Password=postgres";
-    private const string TestSigningKey = "integration-test-signing-key-value-at-least-32-chars";
+
+    protected virtual string EnvironmentName => Environments.Development;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment(Environments.Development);
+        builder.UseEnvironment(EnvironmentName);
 
         // 不要用 ConfigureAppConfiguration——appsettings.Development.json 會覆蓋這些值。
         builder.UseSetting("ConnectionStrings:Write", TestConnectionString);
         builder.UseSetting("ConnectionStrings:Read", TestConnectionString);
-        builder.UseSetting("Jwt:SigningKey", TestSigningKey);
+        builder.UseSetting("Jwt:SigningKey", TestSigningKey); // Auth = JWT 才需要
+
+        builder.ConfigureTestServices(services =>
+        {
+            // HybridCache 的 L2 換成記憶體版，測試不必連 DB 或 Redis。
+            // AddDistributedMemoryCache 用 TryAdd 註冊，必須先移除既有的 L2。
+            services.RemoveAll<IDistributedCache>();
+            services.AddDistributedMemoryCache();
+        });
+    }
+}
+
+/// <summary>驗證只在非 Development 環境成立的行為（Secure cookie、不開 CORS、金鑰檢查）。</summary>
+public sealed class ProductionApiFactory : ApiFactory
+{
+    protected override string EnvironmentName => Environments.Production;
+}
+```
+
+`HybridCacheRegistrationTests` belongs in the first scaffold — it proves `HybridCache` and an L2 are registered:
+
+```csharp
+public sealed class HybridCacheRegistrationTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    [Fact]
+    public async Task HybridCache_與_L2_都已註冊且可讀寫()
+    {
+        var cache = factory.Services.GetRequiredService<HybridCache>();
+        Assert.NotNull(factory.Services.GetRequiredService<IDistributedCache>());
+
+        var value = await cache.GetOrCreateAsync("test:key", _ => ValueTask.FromResult("cached"));
+
+        Assert.Equal("cached", value);
     }
 }
 ```
@@ -1103,3 +1243,13 @@ var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 ```
 
 The test method must then be `async Task`, not `void`.
+
+**3. Run integration tests sequentially.**
+
+Every `WebApplicationFactory` runs `Program` once, and the Serilog bootstrap logger is the process-wide `Log.Logger`. Two factories starting in parallel (xUnit runs test classes in parallel, and each fixture type is its own host) freeze each other's logger; the losing host's `Program` throws inside its `try`, the `catch` logs and returns, and the test sees only *"The entry point exited without ever building an IHost"*. A single test class passes on its own, so it looks flaky. Add `tests/<ProjectName>.IntegrationTests/AssemblyInfo.cs`:
+
+```csharp
+// 每個 WebApplicationFactory 都會執行一次 Program：Serilog 的 bootstrap logger 是全域的 Log.Logger，
+// 多個 host 平行啟動會互相凍結（"The logger is already frozen"），所以整合測試依序執行。
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+```

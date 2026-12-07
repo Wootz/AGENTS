@@ -30,9 +30,10 @@ PNPM_MIN_RELEASE_AGE_MINUTES = 7 * 24 * 60
 NOW = dt.datetime.now(dt.timezone.utc)
 
 # Released in lockstep with .NET: the major must equal the target framework's major.
-# Same list as 0-dotnet-project-setup/scripts/scaffold.sh framework_versioned().
+# Same list as 0-dotnet-project-setup/scripts/scaffold.sh framework_versioned(), including its
+# exception: Microsoft.Extensions.Caching.Postgres is versioned on its own 1.x line.
 FRAMEWORK_VERSIONED = re.compile(
-    r"^(Microsoft\.Extensions\..+|Microsoft\.AspNetCore\..+|Microsoft\.EntityFrameworkCore(\..+)?"
+    r"^(Microsoft\.Extensions\.(?!Caching\.Postgres$).+|Microsoft\.AspNetCore\..+|Microsoft\.EntityFrameworkCore(\..+)?"
     r"|Npgsql\.EntityFrameworkCore\.PostgreSQL|dotnet-ef"
     r"|Serilog\.(AspNetCore|Extensions\.Hosting|Extensions\.Logging|Settings\.Configuration))$",
     re.I,

@@ -98,13 +98,15 @@ Ask these in the same upfront message and include the recommended default. If th
 12. **Logging, Tracing, Metrics** — **all three mandatory; never ask whether to include them.** Logging is Serilog; tracing and metrics use the built-in .NET APIs (`Activity`/`ActivitySource`, `Meter`) and need no package. Logs link to traces by `{TraceId}`/`{SpanId}` in the Serilog output templates (`references/dotnet-rules.md` → Logging, Tracing & Metrics).
    - **File and Console sinks are fixed; other destinations are not decided here.** File is mandatory under `--otel none`, Console in Development. Any further destination (ELK, a vendor backend) is added after scaffolding through `appsettings.json` `WriteTo` or OTLP (`references/dotnet-rules.md` → Connecting an external backend). Do not ask about it during setup.
    - **OpenTelemetry is optional and defaults to none** (`--otel none` installs no OTel package). `--otel otlp` exports logs, traces and metrics over OTLP; the backend (Azure, GCP, ELK …) is chosen by `OTEL_EXPORTER_OTLP_*` environment variables, never by code. Offer it **only** when the user has described an observability backend; otherwise leave it at none.
-13. **Auth mechanism** — JWT, API Key, none?
+13. **Auth** — **fixed: JWT for every website; never asked.** Cookie + Bearer access token, session-backed refresh rotation with reuse detection, immediate logout, session-bound XSRF token (`references/dotnet-rules.md` → Authentication (JWT)). API Key and no-auth are not offered.
+   - **The one exception is a site whose platform supplies the identity** — e.g. a LINE LIFF app verifying the LINE token. Raise it only when item 0 describes such a site, and confirm. Then scaffold with `--auth external`: no JWT package, components or frontend document; the README records that the project implements the platform verification itself.
+14. **Cache** — **HybridCache is fixed in every project** (independent of Auth). Ask only: *"是否使用 Redis cache？"* Default **No** → the L2 is the db cache on the `Write` connection; **Yes** → `--redis-cache`, L2 on Redis (`ConnectionStrings:Redis`). Recommend Redis only when the user already runs Redis or expects several instances under real load — with JWT, the db cache costs one database round trip per authenticated request.
 
 ## Step 1.5: Confirm Before Scaffolding
 
 ⚠️ **Mandatory. Do not run `scripts/scaffold.sh` until the user has replied to this summary.**
 
-Several items above are applied without being asked (Endpoint classes + Route Groups, OpenTelemetry none). Silent defaults are only acceptable if the user gets one clear chance to reverse them, so present everything that was decided — asked *and* defaulted — as a single compact summary and wait for confirmation.
+Several items above are applied without being asked (Endpoint classes + Route Groups, OpenTelemetry none, JWT auth, HybridCache). Silent defaults are only acceptable if the user gets one clear chance to reverse them, so present everything that was decided — asked *and* defaulted — as a single compact summary and wait for confirmation.
 
 Render it as a table with a **Source** column so defaults are visually distinct from the user's own answers:
 
@@ -124,12 +126,16 @@ Render it as a table with a **Source** column so defaults are visually distinct 
 | Logging            | Serilog (File + Console) | fixed     |
 | Tracing / Metrics  | Built-in (Activity / Meter) | fixed  |
 | OpenTelemetry      | None                     | default   |
-| Auth               | JWT                      | you       |
+| Auth               | JWT                      | fixed     |
+| HybridCache        | HybridCache + L2         | fixed     |
+| Redis cache        | No (L2 = db cache)       | default   |
 ```
+
+For a platform-token site the Auth row reads `external (LINE token, project-implemented) | you`.
 
 Then ask plainly: *"Scaffold with these settings, or change any of them first?"*
 
-- Anything marked `default` is changeable (rows marked `fixed` — CQRS and the read/write split, Result Pattern, one class per endpoint, Mapperly, Serilog, Tracing/Metrics — are not) — say so explicitly, and name the alternatives for the silent defaults (Rich Domain Model / DDD; FastEndpoints; OpenTelemetry via OTLP).
+- Anything marked `default` is changeable (rows marked `fixed` — CQRS and the read/write split, Result Pattern, one class per endpoint, Mapperly, Serilog, Tracing/Metrics, JWT auth, HybridCache — are not) — say so explicitly, and name the alternatives for the silent defaults (Rich Domain Model / DDD; FastEndpoints; OpenTelemetry via OTLP; Redis as the L2).
 - If the user changes something, re-render the table with the change applied and confirm again.
 - "Use sensible defaults" earlier in the conversation does **not** skip this step — it fills the table in, and the table is still shown.
 
@@ -148,7 +154,8 @@ When the user explicitly authorizes defaults, use:
 - Endpoint classes + Route Groups (item 10).
 - Mapperly is fixed (item 11).
 - Serilog, tracing and metrics are fixed (item 12); OpenTelemetry left as none unless the user names an observability backend.
-- Auth: ask if not specified. Do not assume public or no-auth for production APIs.
+- Auth is fixed to JWT (item 13); `external` only for a confirmed platform-token site.
+- HybridCache is fixed (item 14); no Redis — the L2 is the db cache.
 
 ---
 
@@ -160,6 +167,7 @@ Read these files **in full** before proceeding:
 2. `references/dotnet-scaffold.md` — canonical directory structure, scaffold commands, CPM configuration, entry point template, CQRS conventions, and domain events dispatch flow.
 3. `references/dotnet-domain-template.cs` — canonical implementations of `AggregateRoot<TId>`, `Entity<TId>`, `DomainEvent`, `IDomainEvent`, `IHasDomainEvents`, `Result<T>` (with `Error`/`ErrorType`), and `ValueObject`. Use verbatim — do not improvise these building blocks.
 4. `references/dotnet-cqrs-template.cs` — canonical CQRS interfaces, dispatchers, and assembly scanning registration. Copy verbatim into `<ProjectName>.Application/Cqrs/CQRS.cs` (namespace `<ProjectName>.Application.Cqrs`).
+5. Auth = JWT: `references/dotnet-auth-jwt.md` — the verified auth components, `Program.cs`/`appsettings` additions and tests. `references/frontend-integration-template.md` is read when writing the frontend document (Step 3).
 
 Follow them exactly — do not improvise the structure.
 
@@ -171,11 +179,11 @@ Follow them exactly — do not improvise the structure.
 
 Execute the scaffold in this order:
 
-1. **Run `scripts/scaffold.sh` — it owns all the deterministic, error-prone mechanics** (solution + projects + references + CPM + package installation + Mapperly `PrivateAssets` + conditional DB provider/OTel + vulnerable-transitive pinning). Do not hand-run the `dotnet new`/`dotnet add` commands unless the script is unavailable.
+1. **Run `scripts/scaffold.sh` — it owns all the deterministic, error-prone mechanics** (solution + projects + references + CPM + package installation + Mapperly `PrivateAssets` + conditional DB provider/OTel/HybridCache L2/JWT + vulnerable-transitive pinning). Do not hand-run the `dotnet new`/`dotnet add` commands unless the script is unavailable.
 
    ```bash
    scripts/scaffold.sh --name <ProjectName> --db <sqlserver|postgres> \
-     --otel <none|otlp> [--dir <parent>]
+     --otel <none|otlp> [--auth <jwt|external>] [--redis-cache] [--dir <parent>]
    ```
 
    Pass the Step 1 choices as flags. What the script guarantees so you don't have to manage it manually:
@@ -227,6 +235,9 @@ Execute the scaffold in this order:
 
    **Both models:**
    - Scaffold `Persistence/AppDbContext.cs`, `WriteDbContext.cs`, `ReadDbContext.cs`, and `WriteDbContextFactory.cs` verbatim from `references/dotnet-scaffold.md` → CQRS Pattern, plus `DependencyInjection.cs` (`AddPersistence()`) registering both contexts, `AppUnitOfWork` (scoped, `IUnitOfWork` mapped to it), and every repository/read repository. Never register `AppDbContext` itself.
+   - Scaffold `Infrastructure/DependencyInjection.cs` (`AddInfrastructure()`: `TimeProvider`, `HybridCache` and the chosen L2) from `references/dotnet-scaffold.md` → HybridCache, and `Application/Common/ConcurrencyConflictException.cs` with the translating `AppUnitOfWork` from `dotnet-domain-template.cs`.
+   - **Auth = JWT**: add every component in `references/dotnet-auth-jwt.md` — Domain → Api, the `Program.cs` and `appsettings` additions, and its tests — and write `docs/frontend-integration.md` from `references/frontend-integration-template.md` with every placeholder filled. `UserCredentialValidator` stays a `TODO: ` stub until the project's user model exists.
+   - Create the `InitialCreate` migration when `references/dotnet-scaffold.md` → Cache table and first migration calls for one (SQL Server db cache table; `AuthSessions`), adding the cache-table SQL by hand.
    - Create remaining empty stub classes in all layers so the project compiles cleanly.
 5. Fill in the testing projects (the script already created `UnitTests` and `IntegrationTests` with the right SDK and packages):
    - `UnitTests` — isolated tests of domain logic, validators, mappers, and application handlers.
@@ -235,7 +246,7 @@ Execute the scaffold in this order:
 6. Create AI guidance files without bloating the root `AGENTS.md`:
    - Create `AGENTS.md` at the **workspace root** — the root directory of the generated solution. **Do NOT place it inside `src/`, `backend/`, or any project subdirectory.**
    - Keep root `AGENTS.md` short. It is an index and mandatory reading policy, not the full rule body.
-   - Create `docs/agents/dotnet-rules.md` and write the full content of `references/dotnet-rules.md` into it.
+   - Create `docs/agents/dotnet-rules.md` and write the full content of `references/dotnet-rules.md` into it (Auth = external: omit the Authentication (JWT) section).
    - If `~/.agents/AGENTS.md` exists, copy only the globally applicable essentials into root `AGENTS.md`: language, security, documentation alignment, brownfield safety, package manager, Tailwind/frontend rules if applicable, and git commit confirmation. Do not paste the entire global file verbatim.
    - Root `AGENTS.md` must explicitly say that before .NET/backend/API/database/test changes, agents must read `docs/agents/dotnet-rules.md`.
    - If a root `AGENTS.md` already exists, do not overwrite it. Append or merge a concise `Required References` section pointing to `docs/agents/dotnet-rules.md`.
@@ -275,7 +286,10 @@ Before declaring the scaffold complete, verify:
 - [ ] Write/read repository split is present: write side returns entities/aggregates, read side returns query `Response` types, both implemented in `Persistence`; no handler injects a `DbContext`, no CommandHandler injects a read repository, no QueryHandler injects a write repository or `IUnitOfWork`
 - [ ] `WriteDbContext` and `ReadDbContext` both derive from a shared abstract `AppDbContext` (never registered in DI; model configured once); write repositories and `IUnitOfWork` take `WriteDbContext`, read repositories take `ReadDbContext`; `ReadDbContext` is `NoTracking` and its `SaveChanges` throws, with no extra `DbSet`s or `OnModelCreating` override; a strong-consistency query is served by a second read-repository implementation on the write context resolved via a keyed service, never by injecting a `DbContext` into the handler, and the case is named in a comment; migrations and the design-time factory bind to `Write`; health checks probe both connections
 - [ ] `Program.cs` ends with `public partial class Program;` so `WebApplicationFactory<Program>` compiles
-- [ ] Integration-test config is injected with `UseSetting`, not `ConfigureAppConfiguration` (the app's own `appsettings.{Env}.json` overrides the latter and its secret fields are empty by policy); scopes resolving `IUnitOfWork` use `CreateAsyncScope()`
+- [ ] Integration-test config is injected with `UseSetting`, not `ConfigureAppConfiguration` (the app's own `appsettings.{Env}.json` overrides the latter and its secret fields are empty by policy); scopes resolving `IUnitOfWork` use `CreateAsyncScope()`; `IDistributedCache` is replaced with `AddDistributedMemoryCache()`; test parallelization is disabled (`AssemblyInfo.cs`)
+- [ ] `AddInfrastructure()` registers `HybridCache` and exactly one L2 (db cache on `Write`, or Redis on `ConnectionStrings:Redis`); `HybridCacheRegistrationTests` passes; SQL Server db cache: the `InitialCreate` migration creates `dbo.DistributedCache`
+- [ ] Auth = JWT: every component in `dotnet-auth-jwt.md` is present; `FallbackPolicy` requires authentication and only `/api/auth` + Development OpenAPI/Scalar are anonymous; cookies are written only by `AuthCookies`; `XsrfValidationMiddleware` runs between `UseAuthentication` and `UseAuthorization`; CORS is Development-only and before `UseAuthentication`; non-Development calls `UseHsts()`; `Jwt:SigningKey` is empty in `appsettings.json` and the placeholder only in `appsettings.Development.json`; `docs/frontend-integration.md` exists with no placeholder left; the README records the auth trade-offs
+- [ ] Auth = external: no JwtBearer package and no JWT components; the README names the platform and that its verification is project-implemented
 - [ ] `Directory.Packages.props` contains verified latest stable versions, no `LATEST_STABLE` placeholders, no preview/beta/RC packages
 - [ ] Serilog bootstrap logger in `Program.cs`; `UseSerilogRequestLogging` registered; enrichers installed and registered only in the `appsettings.json` `Enrich` array (no `.Enrich.WithXxx()` in `Program.cs`)
 - [ ] `appsettings.json` has full Serilog config (sinks, enrichers, level overrides); every sink `outputTemplate` includes `{TraceId}` and `{SpanId}`; no hard-coded sink setup in `Program.cs`
@@ -314,7 +328,8 @@ These hold regardless of what the user asks:
 - **API docs**: `Microsoft.AspNetCore.OpenApi` + **Scalar** only — no Swashbuckle/Swagger. *(rules.md → API Documentation)*
 - **Validation**: **FluentValidation** only; no DataAnnotations for business rules. *(rules.md → Validation)*
 - **Object mapping**: **AutoMapper forbidden** — Mapperly only (fixed). *(rules.md → Object Mapping)*
-- **Caching**: none by default; prefer **HybridCache** if needed. *(rules.md → Caching)*
+- **Caching**: **HybridCache** in every project with one L2 (db cache or Redis); application code never uses `IDistributedCache`/`IMemoryCache` directly; affected keys are removed after commit. *(rules.md → Caching)*
+- **Auth**: JWT for every website (`external` only for a platform-token site) — header before cookie, session check on every request, refresh rotation with reuse detection, revoking logout, session-bound XSRF for cookie writes. *(rules.md → Authentication (JWT))*
 - **Asking questions**: always pair a technology choice with a clear recommendation — never ask blind.
 - **Conflicts with existing project docs are the user's call**: when local documentation and this skill disagree, surface every conflict and let the user decide. Never silently follow either side, and never treat a documented architectural decision as a defect to be corrected. *(Step 0)*
 - **Mandatory build verification**: the session is not complete until `dotnet build` (0 errors) and `dotnet test` (all green) both pass. Never skip.

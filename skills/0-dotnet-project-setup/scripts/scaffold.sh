@@ -8,7 +8,8 @@
 #   - CPM files created FIRST so every `dotnet add package` respects CPM
 #   - package installation (versions auto-resolved to latest stable by `dotnet`)
 #   - Mapperly PrivateAssets csproj edit (no CLI flag exists for this)
-#   - conditional DB provider / OpenTelemetry notes
+#   - conditional DB provider / OpenTelemetry / JWT auth packages
+#   - HybridCache + its L2 (db cache by default, Redis with --redis-cache)
 #
 # It does NOT write template file CONTENT (Program.cs, domain building blocks,
 # appsettings, AGENTS.md, tests). Those are context-dependent (Rich vs Anemic,
@@ -22,6 +23,8 @@
 # Usage:
 #   scaffold.sh --name <ProjectName> --db <sqlserver|postgres> \
 #               [--otel <none|otlp>]   # none = no OpenTelemetry package; otlp = logs/traces/metrics over OTLP \
+#               [--auth <jwt|external>] # jwt (default) = JwtBearer; external = platform-token site (e.g. LINE LIFF), no auth package \
+#               [--redis-cache]        # HybridCache L2 on Redis; without it the L2 is the database (db cache) \
 #               [--into-existing] [--dir <parent-dir>]
 #
 # Example:
@@ -39,6 +42,8 @@ set -euo pipefail
 NAME=""
 DB=""
 OTEL="none"
+AUTH="jwt"
+REDIS_CACHE="false"
 INTO_EXISTING="false"
 PARENT_DIR="."
 
@@ -49,6 +54,8 @@ while [[ $# -gt 0 ]]; do
     --name)          NAME="$2"; shift 2 ;;
     --db)            DB="$2"; shift 2 ;;
     --otel)          OTEL="$2"; shift 2 ;;
+    --auth)          AUTH="$2"; shift 2 ;;
+    --redis-cache)   REDIS_CACHE="true"; shift ;;
     --into-existing) INTO_EXISTING="true"; shift ;;
     --dir)           PARENT_DIR="$2"; shift 2 ;;
     -h|--help)       usage 0 ;;
@@ -60,6 +67,7 @@ done
 [[ -n "$NAME" ]] || { echo "ERROR: --name is required" >&2; exit 1; }
 case "$DB" in sqlserver|postgres) ;; *) echo "ERROR: --db must be sqlserver|postgres (got '$DB')" >&2; exit 1 ;; esac
 case "$OTEL" in none|otlp) ;; *) echo "ERROR: --otel must be none|otlp" >&2; exit 1 ;; esac
+case "$AUTH" in jwt|external) ;; *) echo "ERROR: --auth must be jwt|external" >&2; exit 1 ;; esac
 command -v dotnet >/dev/null || { echo "ERROR: dotnet CLI not found" >&2; exit 1; }
 
 ROOT="$PARENT_DIR/$NAME"
@@ -79,7 +87,8 @@ T="tests/$NAME"      # tests path prefix
 W="$S.Api"                    # entry-point project dir
 WCS="$W/$NAME.Api.csproj"     # entry-point csproj
 
-echo ">>> Scaffolding $NAME  (db=$DB, otel=$OTEL)"
+CACHE_L2="db"; [[ "$REDIS_CACHE" == "true" ]] && CACHE_L2="redis"
+echo ">>> Scaffolding $NAME  (db=$DB, otel=$OTEL, auth=$AUTH, cache-l2=$CACHE_L2)"
 mkdir -p "$ROOT"; cd "$ROOT"
 
 # ---------------------------------------------------------------------------
@@ -128,6 +137,8 @@ tfm_compatible() {
 # so it must stay on $TFM_MAJOR even when a newer major still supports $TFM.
 framework_versioned() {
   case "$1" in
+    # Exception: versioned on its own 1.x line, not with .NET — capping it at the .NET major finds nothing.
+    Microsoft.Extensions.Caching.Postgres) return 1 ;;
     Microsoft.Extensions.*|Microsoft.AspNetCore.*|Microsoft.EntityFrameworkCore|Microsoft.EntityFrameworkCore.*|Npgsql.EntityFrameworkCore.PostgreSQL|dotnet-ef) return 0 ;;
     # Serilog's hosting/config integrations track .NET majors and pull Microsoft.Extensions.* of the same major.
     Serilog.AspNetCore|Serilog.Extensions.Hosting|Serilog.Extensions.Logging|Serilog.Settings.Configuration) return 0 ;;
@@ -288,6 +299,21 @@ add "$WCS" Scalar.AspNetCore
 # HTTP resilience (Infrastructure owns outbound HTTP registrations)
 add "$S.Infrastructure/$NAME.Infrastructure.csproj" Microsoft.Extensions.Http.Resilience
 
+# HybridCache is standard in every project; Infrastructure registers it with its L2.
+add "$S.Infrastructure/$NAME.Infrastructure.csproj" Microsoft.Extensions.Caching.Hybrid
+case "$CACHE_L2:$DB" in
+  redis:*)          L2_PKG="Microsoft.Extensions.Caching.StackExchangeRedis" ;;
+  db:sqlserver)     L2_PKG="Microsoft.Extensions.Caching.SqlServer" ;;
+  db:postgres)      L2_PKG="Microsoft.Extensions.Caching.Postgres" ;;
+esac
+add "$S.Infrastructure/$NAME.Infrastructure.csproj" "$L2_PKG"
+
+# Auth: JWT (default) gets JwtBearer; an external platform-token site installs nothing here.
+case "$AUTH" in
+  jwt)      add "$WCS" Microsoft.AspNetCore.Authentication.JwtBearer ;;
+  external) : ;;
+esac
+
 # Tests
 add "$T.UnitTests/$NAME.UnitTests.csproj" NSubstitute
 add "$T.IntegrationTests/$NAME.IntegrationTests.csproj" NSubstitute
@@ -376,6 +402,9 @@ NEXT (done by the skill, not this script — they are context-dependent):
   - Copy CQRS core from dotnet-cqrs-template.cs into $S.Application/Cqrs/CQRS.cs (namespace $NAME.Application.Cqrs; replace YourProject -> $NAME)
   - Scaffold domain building blocks from dotnet-domain-template.cs per chosen model style
   - Write appsettings.json / appsettings.Development.json (ConnectionStrings:Write + :Read, same value without a replica)
+  - Register HybridCache + L2 ($CACHE_L2) in AddInfrastructure() per dotnet-scaffold.md -> HybridCache
+  - --auth $AUTH: for jwt, build the auth components and docs/frontend-integration.md from dotnet-auth-jwt.md
+  - Create the InitialCreate migration when needed (SQL Server db cache table; AuthSessions for jwt) per dotnet-scaffold.md -> Cache table and first migration
   - Create AGENTS.md (root, short) + docs/agents/dotnet-rules.md (full rules)
   - Write meaningful tests, then: dotnet build && dotnet test
 EOF
