@@ -310,6 +310,8 @@ dotnet add src/<ProjectName>.Api/ package Microsoft.AspNetCore.Authentication.Jw
 <Project>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- 版號：預設為建置日期；部署腳本在 commit 有版號 tag 時以 -p:Version 覆寫。月、日不補零才符合 SemVer -->
+    <Version>$([System.DateTime]::Now.ToString('yyyy.M.d'))</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
@@ -322,6 +324,13 @@ dotnet add src/<ProjectName>.Api/ package Microsoft.AspNetCore.Authentication.Jw
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Src.txt"
                      Condition="$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)src'))" />
   </ItemGroup>
+
+  <!-- SDK 會在版號後附上 +commit（40 碼），截成 7 碼；部署腳本傳入的值（例如 6091d01.dirty）長度不同，保持原樣 -->
+  <Target Name="ShortenSourceRevisionId" BeforeTargets="AddSourceRevisionToInformationalVersion">
+    <PropertyGroup Condition="'$(SourceRevisionId.Length)' == '40'">
+      <SourceRevisionId>$(SourceRevisionId.Substring(0, 7))</SourceRevisionId>
+    </PropertyGroup>
+  </Target>
 </Project>
 ```
 
@@ -420,16 +429,22 @@ The template below is the `--otel none` version. With `--otel otlp`, apply the r
 
 ```csharp
 using System.Diagnostics;
+using System.Reflection;
 using Serilog;
 using Serilog.Events;
 using Scalar.AspNetCore;
+
+// 版號 {tag 或建置日期}+{commit 7 碼}：每筆日誌都帶著，查問題時才能對回當時的程式碼
+var version = typeof(Program).Assembly
+    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 
 // Bootstrap logger：在完整 Serilog 設定載入前捕捉啟動錯誤。
 // host 建立後由 ReadFrom.Configuration() 取代。
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Override("Microsoft", LogEventLevel.Information)
     .Enrich.FromLogContext()
-    .WriteTo.Console()
+    .Enrich.WithProperty("Version", version)
+    .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {TraceId} {SpanId} {Message:lj} {Properties:j}{NewLine}{Exception}")
     .CreateBootstrapLogger();
 
 try
@@ -439,7 +454,8 @@ try
     // 日誌——完整設定（sinks、enrichers、levels）讀取自 appsettings.json
     builder.Host.UseSerilog((ctx, services, lc) => lc
         .ReadFrom.Configuration(ctx.Configuration)
-        .ReadFrom.Services(services));  // 允許使用由 DI 解析的 ILogger sink
+        .ReadFrom.Services(services)  // 允許使用由 DI 解析的 ILogger sink
+        .Enrich.WithProperty("Version", version));
 
     // 未啟用 OpenTelemetry 時的追蹤：讓專案自己的 ActivitySource 能建立 activity，
     // 背景工作才會帶有 TraceId。加入 OpenTelemetry 後移除。
@@ -516,13 +532,14 @@ Replace the `UseSerilog(...)` call and the whole `ActivityListener` block of the
     builder.Logging.ClearProviders();
     builder.Host.UseSerilog((ctx, services, lc) => lc
         .ReadFrom.Configuration(ctx.Configuration)
-        .ReadFrom.Services(services),
+        .ReadFrom.Services(services)
+        .Enrich.WithProperty("Version", version),
         writeToProviders: true);
 
     // OpenTelemetry——logs + traces + metrics 經 OTLP 輸出。
     // 後端由 OTEL_EXPORTER_OTLP_ENDPOINT / _HEADERS / _PROTOCOL 決定，不寫在程式碼裡。
     builder.Services.AddOpenTelemetry()
-        .ConfigureResource(resource => resource.AddService(builder.Environment.ApplicationName))
+        .ConfigureResource(resource => resource.AddService(builder.Environment.ApplicationName, serviceVersion: version))
         .WithTracing(tracing => tracing
             .AddSource("<ProjectName>.*")
             .AddAspNetCoreInstrumentation()

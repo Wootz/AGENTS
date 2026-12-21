@@ -105,6 +105,8 @@ cat > Directory.Build.props <<'EOF'
 <Project>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- 版號：預設為建置日期；部署腳本在 commit 有版號 tag 時以 -p:Version 覆寫。月、日不補零才符合 SemVer -->
+    <Version>$([System.DateTime]::Now.ToString('yyyy.M.d'))</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
@@ -117,6 +119,13 @@ cat > Directory.Build.props <<'EOF'
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Src.txt"
                      Condition="$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)src'))" />
   </ItemGroup>
+
+  <!-- SDK 會在版號後附上 +commit（40 碼），截成 7 碼；部署腳本傳入的值（例如 6091d01.dirty）長度不同，保持原樣 -->
+  <Target Name="ShortenSourceRevisionId" BeforeTargets="AddSourceRevisionToInformationalVersion">
+    <PropertyGroup Condition="'$(SourceRevisionId.Length)' == '40'">
+      <SourceRevisionId>$(SourceRevisionId.Substring(0, 7))</SourceRevisionId>
+    </PropertyGroup>
+  </Target>
 </Project>
 EOF
 

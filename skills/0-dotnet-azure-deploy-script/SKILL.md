@@ -27,6 +27,8 @@ Find the real project path rather than guessing:
 find . -name "*.csproj" -path "*WebApi*" -not -path "*/obj/*"
 ```
 
+Then check that the project carries a version: `<Version>` set in `Directory.Build.props` or the `.csproj`, and `APP_VERSION` read in the frontend's `vite.config.ts`. When either is missing, tell the user and offer `0-release-version` → Set up; the script still runs, but without `<Version>` an untagged deployment reports `1.0.0+<commit>` instead of the date, and without `APP_VERSION` the frontend reports nothing.
+
 ## What goes into `{{REMINDERS}}`
 
 These are the reminders printed to the user after deployment. Their content depends on the project's actual setup — **tailor them to the project and ask the user when unsure**. Each line has the form `echo "   - ..."`.
@@ -56,7 +58,15 @@ Keep these intact when editing the script:
 
 **`cd "$(dirname "$0")"`** — the script's own directory is the working root, so relative paths resolve from wherever it is called.
 
-**`trap cleanup EXIT`** — `publish_output/` and `deploy.zip` are removed whenever the script ends: success, a failed step under `set -e`, or Ctrl-C. The publish output carries the app's settings files, so it must never be left behind. Step 4 also calls `cleanup` first, for leftovers from a run that was force-killed before the trap could fire.
+**`trap cleanup EXIT`** — `publish_output/` and `deploy.zip` are removed whenever the script ends: success, a failed step under `set -e`, or Ctrl-C. The publish output carries the app's settings files, so it must never be left behind. Step 5 also calls `cleanup` first, for leftovers from a run that was force-killed before the trap could fire.
+
+**One version for backend and frontend** — `{version}+{7-character commit}`, so any log line or screen leads back to the deployed code. A `vMAJOR.MINOR.PATCH` tag on HEAD gives the version; without one, the project's own `<Version>` does (the build date in projects set up by these skills).
+- Uncommitted changes on a tagged commit **stop the deployment**: the site would claim to be a release it is not. Without a tag the script warns and appends `.dirty`.
+- `-p:SourceRevisionId` replaces the commit the SDK would append, so the 7-character form and `.dirty` also work in projects that never set up versioning.
+- `APP_VERSION` is exported because `dotnet publish` runs the frontend build as a child process.
+- The script only reads tags. Choosing and creating them belongs to `0-release-version`.
+
+**`${VAR}` with braces before Chinese text** — macOS ships bash 3.2, which reads the bytes of a following `，` or `。` as part of the variable name; under `set -u` the script then dies there, without the message and with exit code 0.
 
 **`curl --fail-with-body`** — without it, curl returns 0 on HTTP errors (401 bad credentials, 413 payload too large) and the script prints "deploy succeeded" while nothing was uploaded — a false success that is hard to notice.
 

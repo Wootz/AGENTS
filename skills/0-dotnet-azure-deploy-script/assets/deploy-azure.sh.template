@@ -74,7 +74,50 @@ if ! command -v zip &> /dev/null; then
     exit 1
 fi
 
-# 3. 解析發行設定檔中的認證資訊
+# 3. 決定版號：{tag 或專案設定的版號}+{commit 7 碼}，前後端共用
+echo "🏷️  正在決定版號..."
+RELEASE_TAG=""
+REVISION=""
+PUBLISH_ARGS=(-c Release -o "$PUBLISH_DIR")
+
+if COMMIT=$(git rev-parse --verify --quiet HEAD 2>/dev/null); then
+    REVISION="${COMMIT:0:7}"
+    # 只認 v主.次.修訂 格式的 tag；同一個 commit 有多個時取最大的
+    RELEASE_TAG=$(git tag --points-at HEAD --sort=v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | tail -n 1 || true)
+    CHANGES=$(git status --porcelain)
+
+    if [ -n "$CHANGES" ]; then
+        if [ -n "$RELEASE_TAG" ]; then
+            echo "❌ 錯誤: 目前的 commit 是 ${RELEASE_TAG}，但有未提交的變更，部署內容會與 tag 不符："
+            echo "$CHANGES"
+            echo "💡 請先提交或還原這些變更後重試。"
+            exit 1
+        fi
+        REVISION="$REVISION.dirty"
+        echo "⚠️  警告: 有未提交的變更，版號會加上 .dirty："
+        echo "$CHANGES"
+    fi
+else
+    echo "⚠️  警告: 不在 git repo 內或尚無 commit，版號不含 commit 編號。"
+fi
+
+if [ -n "$RELEASE_TAG" ]; then
+    VERSION="${RELEASE_TAG#v}"
+    PUBLISH_ARGS+=("-p:Version=$VERSION")
+else
+    VERSION=$(dotnet msbuild "$PROJECT_PATH" -getProperty:Version) || {
+        echo "❌ 錯誤: 無法讀取專案的 <Version>：$VERSION"
+        exit 1
+    }
+fi
+
+[ -n "$REVISION" ] && PUBLISH_ARGS+=("-p:SourceRevisionId=$REVISION")
+
+# 前端由 dotnet publish 觸發建置，vite.config.ts 直接採用這個環境變數
+export APP_VERSION="$VERSION${REVISION:++$REVISION}"
+echo "✅ 版號: $APP_VERSION"
+
+# 4. 解析發行設定檔中的認證資訊
 echo "🔑 正在解析發行設定檔中的認證資訊..."
 
 # 擷取含有 MSDeploy 屬性的那一行
@@ -109,13 +152,13 @@ echo "🔹 目標 App Service: $APP_NAME"
 [ -n "$SITE_URL" ] && echo "🔹 站台網址: $SITE_URL"
 echo ""
 
-# 4. 清理舊的編譯與壓縮檔案（上次執行若被強制終止，trap 來不及清理）
+# 5. 清理舊的編譯與壓縮檔案（上次執行若被強制終止，trap 來不及清理）
 echo "🧹 清理舊的暫存檔..."
 cleanup
 
-# 5. 編譯與發行專案 (會自動編譯前端並複製至 wwwroot)
+# 6. 編譯與發行專案 (會自動編譯前端並複製至 wwwroot)
 echo "📦 開始編譯並發行專案 (此步驟會自動執行前端 pnpm build)..."
-dotnet publish "$PROJECT_PATH" -c Release -o "$PUBLISH_DIR"
+dotnet publish "$PROJECT_PATH" "${PUBLISH_ARGS[@]}"
 
 # 前端產物是單站台部署的必要條件，缺少即代表 SPA 建置未生效，提前中止免得部署出空站台
 if [ ! -f "$PUBLISH_DIR/wwwroot/index.html" ]; then
@@ -123,10 +166,10 @@ if [ ! -f "$PUBLISH_DIR/wwwroot/index.html" ]; then
     exit 1
 fi
 
-# 6. 打包發行結果為 Zip 檔
+# 7. 打包發行結果為 Zip 檔
 echo "🤐 正在打包為 $ZIP_FILE..."
 if [ ! -d "$PUBLISH_DIR" ]; then
-    echo "❌ 錯誤: 找不到發行目錄 $PUBLISH_DIR。"
+    echo "❌ 錯誤: 找不到發行目錄 ${PUBLISH_DIR}。"
     exit 1
 fi
 
@@ -136,7 +179,7 @@ fi
 echo "✅ 打包完成：$ZIP_FILE"
 echo ""
 
-# 7. 透過 Kudu 部署 API 上傳部署
+# 8. 透過 Kudu 部署 API 上傳部署
 echo "🚀 正在部署至 Azure App Service ($APP_NAME)..."
 echo "🔹 上傳網址: https://$PUBLISH_URL/api/zipdeploy"
 
@@ -150,7 +193,7 @@ curl -X POST \
     --progress-bar
 
 echo ""
-echo "🎉 部署成功！"
+echo "🎉 部署成功！版號: $APP_VERSION"
 
 # 暫存檔由開頭註冊的 trap 在腳本結束時清理
 

@@ -37,6 +37,7 @@
 | `0-dotnet-vscode-debug-setup` | 設定 ASP.NET Core + SPA 的 VS Code 偵錯（F5 啟動、中斷點） |
 | `0-dotnet-spa-single-site` | 前端 SPA 併入 ASP.NET Core，單一站台部署 |
 | `0-dotnet-azure-deploy-script` | 以發行設定檔產生一鍵部署到 Azure App Service 的腳本 |
+| `0-release-version` | 前後端發行版號：設定版號顯示，發行時建議號碼並在確認後打 git tag |
 | `0-qa-figma-alignment` | 畫面對齊 Figma 設計稿，並留下比對證據 |
 | `0-qa-package-compliance` | 檢查套件授權、版本、發布天數與維護狀態是否符合 AGENTS.md |
 

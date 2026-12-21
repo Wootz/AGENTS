@@ -294,7 +294,8 @@ Before declaring the scaffold complete, verify:
 - [ ] `Directory.Packages.props` contains verified latest stable versions, no `LATEST_STABLE` placeholders, no preview/beta/RC packages
 - [ ] `global.json` is at the solution root and `dotnet --version` there prints a stable `10.0.x`
 - [ ] `BannedSymbols.txt` and `BannedSymbols.Src.txt` are at the solution root, `Directory.Packages.props` holds the `BannedApiAnalyzers` `GlobalPackageReference`, and no `RS0030` is suppressed
-- [ ] Serilog bootstrap logger in `Program.cs`; `UseSerilogRequestLogging` registered; enrichers installed and registered only in the `appsettings.json` `Enrich` array (no `.Enrich.WithXxx()` in `Program.cs`)
+- [ ] Serilog bootstrap logger in `Program.cs`; `UseSerilogRequestLogging` registered; enrichers installed and registered only in the `appsettings.json` `Enrich` array (no `.Enrich.WithXxx()` in `Program.cs` except the `Version` property)
+- [ ] Every log line of a running API, bootstrap logger included, carries `"Version":"<build date>+<7-character commit>"` (the date alone before the first commit); `Directory.Build.props` holds the `<Version>` date and the `ShortenSourceRevisionId` target
 - [ ] `appsettings.json` has full Serilog config (sinks, enrichers, level overrides); every sink `outputTemplate` includes `{TraceId}` and `{SpanId}`; no hard-coded sink setup in `Program.cs`
 - [ ] `WriteTo` is a named-key object, not an array; it contains `File` under `--otel none`; `appsettings.Development.json` declares `WriteTo:Console`
 - [ ] Environment variables used for all secrets — nothing hardcoded
@@ -304,7 +305,7 @@ Before declaring the scaffold complete, verify:
 - [ ] README created with: project purpose, how to run, how to test
 - [ ] Unit and integration test projects scaffolded; meaningful tests cover generated feature skeletons and user-confirmed workflows
 - [ ] `--otel none`: no OpenTelemetry package; `Program.cs` registers the `ActivityListener` for sources prefixed `<ProjectName>.`
-- [ ] `--otel otlp`: `Program.cs` uses the OTLP block — `ClearProviders()`, `UseSerilog(..., writeToProviders: true)`, `AddOpenTelemetry()` with `ConfigureResource(AddService(...))`, AspNetCore + HttpClient instrumentation, `AddSource`/`AddMeter("<ProjectName>.*")`, `WithLogging()` and `UseOtlpExporter()`; no `ActivityListener`
+- [ ] `--otel otlp`: `Program.cs` uses the OTLP block — `ClearProviders()`, `UseSerilog(..., writeToProviders: true)`, `AddOpenTelemetry()` with `ConfigureResource(AddService(..., serviceVersion: version))`, AspNetCore + HttpClient instrumentation, `AddSource`/`AddMeter("<ProjectName>.*")`, `WithLogging()` and `UseOtlpExporter()`; no `ActivityListener`
 
 ---
 
@@ -318,6 +319,7 @@ These hold regardless of what the user asks:
 - **Package policy**: latest stable only (no preview/beta/RC) of actively maintained packages, looked up at scaffold time; framework-versioned packages stay on the target framework's major; commercially usable licences only (no GPL; LGPL/MPL 2.0 only unmodified, as a separate DLL, never single-file; ask the user before any custom licence). *(rules.md → Environment & Architecture)*
 - **Domain purity**: `Domain` project has **zero** `<PackageReference>` entries. *(rules.md → Backend Core Isolation)*
 - **Aggregate boundary**: no cross-aggregate references to non-root entities; communicate via repository interfaces or domain events. *(rules.md → DDD Building Blocks)*
+- **Release version**: git tag or build date, plus the 7-character commit, on every log entry; never edit `<Version>` by hand. *(rules.md → Release Version)*
 - **Secrets**: env vars / secret managers only — nothing hardcoded; `.gitignore` excludes secrets, env files, build output.
 - **Persistence & UoW**: EF Core default for aggregate/transactional writes; Dapper/raw SQL for reporting/perf. Everything commits through `IUnitOfWork.CommitAsync()` — handlers never call `SaveChangesAsync()` or manage transactions. No Persistence-local plumbing interfaces. *(rules.md → Data Access)*
 - **CQRS + read/write split (mandatory, never a user choice)**: two contexts (`WriteDbContext`/`ReadDbContext`) and two repository families always exist. CommandHandlers (incl. their reads) use the write side; simple QueryHandlers use EF + `AsNoTracking()` on the read side; complex/reporting queries use Dapper on the read connection unless read-your-writes is required and documented. *(rules.md → CQRS Implementation)*

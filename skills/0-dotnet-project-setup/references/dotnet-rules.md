@@ -52,6 +52,10 @@
   - **Main-package constraint**: Packages versioned with the framework (`Microsoft.Extensions.*`, `Microsoft.AspNetCore.*`, `Microsoft.EntityFrameworkCore.*`, EF providers, `dotnet-ef`, and Serilog's `AspNetCore`/`Extensions.Hosting`/`Extensions.Logging`/`Settings.Configuration`) use the latest stable release of the **target framework's major** — e.g., on .NET 8, use the latest `8.x.x` even if `10.x.x` exists.
 - 📜 **Package Licensing**: Any **commercially usable** license is permitted (MIT, Apache 2.0, BSD, ISC, etc.). GPL/copyleft-licensed packages are forbidden — they impose obligations incompatible with typical closed-source backends. For a custom/proprietary license that permits commercial use, ask the user before adding the package.
   - **Weak copyleft (LGPL, MPL 2.0)**: Allowed only when referenced as a separate DLL, unmodified, and never merged into a single file (`PublishSingleFile`, Native AOT, ILMerge).
+- 🏷️ **Release Version**: `{version}+{commit, 7 characters}`, carried by every log entry (`Version` property) and, with OpenTelemetry, by `service.version` — it is what leads from a log line back to the code that wrote it.
+  - The version is the `vMAJOR.MINOR.PATCH` git tag on the deployed commit (`1.5.0+6091d01`), otherwise the build date (`2026.12.21+6091d01`). The backend gets a tag version only from the deploy script, so any other backend build shows the date. A `.dirty` suffix means the deployed code had uncommitted changes.
+  - `Directory.Build.props` produces the date and shortens the commit the SDK appends. Never edit `<Version>` to release; tag the commit instead.
+  - Read it from `AssemblyInformationalVersionAttribute`; `AssemblyVersion` carries no commit.
 - 🔐 **Secrets**: Never hardcode secrets (connection strings, API keys, tokens). Use environment variables or a secret manager for every secret. `.gitignore` must exclude local env files, secrets, and build output.
 - 🎨 **Code Style Consistency**: All code across the entire solution **must** adhere to a single, unified code style standard. Establish an `.editorconfig` file at the solution root that enforces naming conventions (PascalCase for public members, camelCase for parameters/locals), indentation (4 spaces), line length limits, and brace placement. Run `dotnet format` as part of the CI/CD pipeline to enforce consistency. No inconsistent naming patterns, formatting, or structural conventions are permitted across projects or layers.
 - ✒️ **Constructors**: All classes requiring DI **must strictly use .NET 10 Primary Constructors**. Explicit boilerplate constructor blocks and manual `private readonly` backing fields are prohibited.
@@ -102,7 +106,7 @@
   ```
   - **Bootstrap logger**: `Program.cs` must configure a bootstrap `Log.Logger` before `WebApplication.CreateBuilder()` to capture startup errors. Wrap the entire host startup in `try/catch/finally` with `Log.CloseAndFlush()` in the `finally` block.
   - **Request logging**: Always call `app.UseSerilogRequestLogging(...)` with a custom `MessageTemplate` that includes `{RequestMethod}`, `{RequestPath}`, `{StatusCode}`, and `{Elapsed}`. This replaces the verbose default ASP.NET Core request logging with a single structured entry per request.
-  - **Enrichers** (mandatory, add to Api project): `Serilog.Enrichers.Environment` (`WithMachineName`), `Serilog.Enrichers.Process` (`WithProcessId`), `Serilog.Enrichers.Thread` (`WithThreadId`). Register them only in the `appsettings.json` `"Enrich"` array (`FromLogContext`, `WithMachineName`, `WithProcessId`, `WithThreadId`) — never also via `.Enrich.WithXxx()` in `Program.cs`.
+  - **Enrichers** (mandatory, add to Api project): `Serilog.Enrichers.Environment` (`WithMachineName`), `Serilog.Enrichers.Process` (`WithProcessId`), `Serilog.Enrichers.Thread` (`WithThreadId`). Register them only in the `appsettings.json` `"Enrich"` array (`FromLogContext`, `WithMachineName`, `WithProcessId`, `WithThreadId`) — never also via `.Enrich.WithXxx()` in `Program.cs`. The one enricher in code is `.Enrich.WithProperty("Version", version)`, on both the bootstrap and the host logger: its value is read from the assembly at runtime (see Release Version).
   - **Configuration**: Serilog must be fully configured via `appsettings.json` using `ReadFrom.Configuration()`. Hard-coded sink configuration in `Program.cs` is forbidden. Use `ReadFrom.Services()` to allow DI-resolved sinks.
   - **Sinks**:
     - **File** is mandatory under `--otel none`. Under `--otel otlp` it ships too, but may be disabled by commenting out or deleting its `WriteTo` entry — the .NET JSON configuration provider accepts `//` and `/* */` comments. Delete instead of commenting when a strict JSON tool (`jq`, a CI/CD config-substitution step) processes the file.
@@ -146,11 +150,12 @@
   builder.Logging.ClearProviders();
   builder.Host.UseSerilog((ctx, services, lc) => lc
       .ReadFrom.Configuration(ctx.Configuration)
-      .ReadFrom.Services(services),
+      .ReadFrom.Services(services)
+      .Enrich.WithProperty("Version", version), // InformationalVersion, see Release Version
       writeToProviders: true);
 
   builder.Services.AddOpenTelemetry()
-      .ConfigureResource(resource => resource.AddService(builder.Environment.ApplicationName))
+      .ConfigureResource(resource => resource.AddService(builder.Environment.ApplicationName, serviceVersion: version))
       .WithTracing(tracing => tracing
           .AddSource("<ProjectName>.*")
           .AddAspNetCoreInstrumentation()
