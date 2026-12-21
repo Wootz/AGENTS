@@ -41,12 +41,69 @@
 | `0-qa-figma-alignment` | 畫面對齊 Figma 設計稿，並留下比對證據 |
 | `0-qa-package-compliance` | 檢查套件授權、版本、發布天數與維護狀態是否符合 AGENTS.md |
 
+## 非自建 Skill
+
+### [anthropics/skills](https://github.com/anthropics/skills)
+
+| Skill | 用途 |
+| :--- | :--- |
+| `algorithmic-art` | 以 p5.js 製作演算法藝術 |
+| `brand-guidelines` | 套用 Anthropic 品牌色彩與字體 |
+| `canvas-design` | 製作海報等平面視覺設計（PNG、PDF） |
+| `doc-coauthoring` | 分階段與使用者共同撰寫文件 |
+| `docx` | 建立、讀取、編輯 Word 文件 |
+| `frontend-design` | 前端視覺設計指引，避免制式外觀 |
+| `mcp-builder` | 開發 MCP Server（Python、TypeScript） |
+| `pdf` | 讀取、合併、分割、建立 PDF 與填寫表單 |
+| `pptx` | 建立、讀取、編輯 PowerPoint 簡報 |
+| `skill-creator` | 建立、改進 skill 並評測效果 |
+| `template-skill` | 撰寫 skill 用的空白範本 |
+| `theme-factory` | 為簡報、文件、網頁套用配色與字體主題 |
+| `web-artifacts-builder` | 以 React、Tailwind CSS、shadcn/ui 製作 claude.ai 的 HTML artifact |
+| `webapp-testing` | 以 Playwright 操作與測試本機網頁 |
+| `xlsx` | 建立、讀取、編輯試算表（Excel、CSV） |
+
+### [mattpocock/skills](https://github.com/mattpocock/skills)
+
+| Skill | 用途 |
+| :--- | :--- |
+| `ask-matt` | 依情況推薦這個來源中適合的 skill 或流程 |
+| `code-review` | 從「專案規範」與「規格」兩個面向審查變更 |
+| `codebase-design` | 設計模組介面與切分位置的共用詞彙 |
+| `diagnosing-bugs` | 診斷難解的 bug 與效能退化 |
+| `domain-modeling` | 釐清領域用語，維護 `GLOSSARY.md` 與 ADR |
+| `grill-me` | 以連續提問檢驗計畫或設計 |
+| `grill-with-docs` | 同 `grill-me`，過程中同步產出 ADR 與詞彙表 |
+| `grilling` | 連續提問的方法本身，供其他 skill 引用 |
+| `handoff` | 將目前對話整理成交接文件，讓另一個 agent 接手 |
+| `implement` | 依規格或 ticket 實作 |
+| `improve-codebase-architecture` | 找出架構可改善之處，產出 HTML 報告並逐項討論 |
+| `prototype` | 製作用完即丟的原型，驗證設計問題 |
+| `research` | 查證第一手資料，整理成 Markdown 存入 repo |
+| `setup-matt-pocock-skills` | 設定 issue tracker、標籤與文件位置，使用這個來源的開發類 skill 前執行一次 |
+| `tdd` | 測試驅動開發 |
+| `teach` | 在目前的工作區教學新技能或概念 |
+| `to-questionnaire` | 將無法自行決定的事項整理成問卷，交給他人填寫 |
+| `to-spec` | 將目前對話整理成規格，發佈到 issue tracker |
+| `to-tickets` | 將計畫或規格拆成有先後相依關係的 ticket |
+| `triage` | 分類、查證 issue 與外部 PR，並寫成 agent 可執行的說明 |
+| `wait-what` | 要求重新說明上一則沒看懂的訊息 |
+| `wayfinder` | 將大型工作拆成決策 ticket，逐一解決 |
+| `wizard` | 產生互動式 bash 精靈，引導完成只能由人操作的步驟 |
+| `writing-for-agents` | 撰寫 skill、`AGENTS.md` 等給 agent 閱讀的文件 |
+
+### 其他來源
+
+| Skill | 用途 | 來源 |
+| :--- | :--- | :--- |
+| `security-audit` | 安全問題諮詢、弱點審查與完整稽核 | [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) |
+
 ## 安裝非自建的 Skill
 
 `skills/` 目錄下除了少數自建的 skill 之外，其餘皆透過 `.skill-lock.json` 記錄的來源安裝。在新電腦上 clone 此 repo 後，執行以下指令即可依照 `.skill-lock.json` 安裝所有非自建的 skill：
 
 ```bash
-npx skills update
+npx skills update --global
 ```
 
 ## 新增 Skill
