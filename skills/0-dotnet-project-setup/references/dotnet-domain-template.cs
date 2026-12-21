@@ -35,7 +35,7 @@ namespace YourProject.Domain.Events;
 /// </summary>
 public abstract record DomainEvent : IDomainEvent
 {
-    public DateTime OccurredOn { get; } = DateTime.UtcNow;
+    public DateTime OccurredOn { get; } = TimeProvider.System.GetUtcNow().UtcDateTime;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

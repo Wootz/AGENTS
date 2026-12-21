@@ -35,8 +35,11 @@ Key principles:
 ```
 <ProjectName>/
 ├── <ProjectName>.slnx                          # Modern solution format
+├── global.json                                  # SDK 10.0.x, latest installed stable
 ├── Directory.Build.props                        # Shared MSBuild properties
 ├── Directory.Packages.props                     # Central Package Management (CPM)
+├── BannedSymbols.txt                            # Banned APIs, every project (blocking on tasks)
+├── BannedSymbols.Src.txt                        # Banned APIs, src/ only (system clock)
 ├── AGENTS.md                                    # Short AI instruction index; points to docs/agents/*.md
 ├── .gitignore
 ├── README.md
@@ -155,6 +158,7 @@ src/
 ```bash
 # 1. Create solution
 mkdir <ProjectName> && cd <ProjectName>
+dotnet new globaljson --sdk-version 10.0.100 --roll-forward latestFeature   # then add "allowPrerelease": false under "sdk"
 dotnet new sln -n <ProjectName> --format slnx
 
 # 1a. Set up local tool manifest and install dotnet-ef as a local tool
@@ -192,6 +196,10 @@ find tests -name "UnitTest1.cs" -delete  # xunit default stub
 # After Directory.Packages.props is created, remove Version attributes from all
 # generated PackageReference entries. CPM requires versions to live only in
 # Directory.Packages.props; project-level Version attributes will break restore.
+
+# 3d. Banned APIs
+# Copy BannedSymbols.txt and BannedSymbols.Src.txt from this directory to the solution root, and add
+# the BannedApiAnalyzers GlobalPackageReference to Directory.Packages.props by hand (see CPM below).
 
 # 4. Add all projects to solution
 dotnet sln add src/**/*.csproj tests/**/*.csproj
@@ -300,8 +308,17 @@ dotnet add src/<ProjectName>.Api/ package Microsoft.AspNetCore.Authentication.Jw
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
+
+  <!-- 禁用 API 清單（RS0030）：BannedSymbols.txt 適用所有專案，BannedSymbols.Src.txt 只適用 src/ -->
+  <ItemGroup>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Src.txt"
+                     Condition="$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)src'))" />
+  </ItemGroup>
 </Project>
 ```
+
+`BannedSymbols.txt` and `BannedSymbols.Src.txt` are copied verbatim from this directory to the solution root.
 
 ### `Directory.Packages.props`
 
@@ -381,6 +398,11 @@ dotnet add src/<ProjectName>.Api/ package Microsoft.AspNetCore.Authentication.Jw
     <PackageVersion Include="Microsoft.NET.Test.Sdk"                         Version="LATEST_STABLE" />
     <PackageVersion Include="NSubstitute"                                    Version="LATEST_STABLE" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing"               Version="LATEST_STABLE" />
+  </ItemGroup>
+
+  <!-- 禁用 API 分析器：GlobalPackageReference 自動套用到所有專案，csproj 不需參考 -->
+  <ItemGroup>
+    <GlobalPackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="LATEST_STABLE" />
   </ItemGroup>
 </Project>
 ```

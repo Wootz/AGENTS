@@ -4,12 +4,14 @@
 #
 # Owns ONLY the deterministic, error-prone mechanics:
 #   - solution + all projects (DDD/Clean/CQRS layout)
+#   - global.json (SDK major = target framework major, stable only)
 #   - project references
 #   - CPM files created FIRST so every `dotnet add package` respects CPM
 #   - package installation (versions auto-resolved to latest stable by `dotnet`)
 #   - Mapperly PrivateAssets csproj edit (no CLI flag exists for this)
 #   - conditional DB provider / OpenTelemetry / JWT auth packages
 #   - HybridCache + its L2 (db cache by default, Redis with --redis-cache)
+#   - banned API lists (BannedSymbols*.txt) + BannedApiAnalyzers for every project
 #
 # It does NOT write template file CONTENT (Program.cs, domain building blocks,
 # appsettings, AGENTS.md, tests). Those are context-dependent (Rich vs Anemic,
@@ -70,6 +72,9 @@ case "$OTEL" in none|otlp) ;; *) echo "ERROR: --otel must be none|otlp" >&2; exi
 case "$AUTH" in jwt|external) ;; *) echo "ERROR: --auth must be jwt|external" >&2; exit 1 ;; esac
 command -v dotnet >/dev/null || { echo "ERROR: dotnet CLI not found" >&2; exit 1; }
 
+# Absolute path: resolved before the cd into $ROOT below.
+REFERENCES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../references" && pwd)"
+
 ROOT="$PARENT_DIR/$NAME"
 if [[ -e "$ROOT" ]]; then
   # A directory holding only README/docs is a normal starting point; a directory
@@ -104,8 +109,18 @@ cat > Directory.Build.props <<'EOF'
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
+
+  <!-- 禁用 API 清單（RS0030）：BannedSymbols.txt 適用所有專案，BannedSymbols.Src.txt 只適用 src/ -->
+  <ItemGroup>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Src.txt"
+                     Condition="$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)src'))" />
+  </ItemGroup>
 </Project>
 EOF
+
+# Banned API lists, enforced by BannedApiAnalyzers (package added in section 5).
+cp "$REFERENCES_DIR/BannedSymbols.txt" "$REFERENCES_DIR/BannedSymbols.Src.txt" .
 
 cat > Directory.Packages.props <<'EOF'
 <Project>
@@ -118,6 +133,18 @@ EOF
 # package version below follows it, whatever newer SDK is installed.
 TFM="$(sed -nE 's/.*<TargetFramework>(.*)<\/TargetFramework>.*/\1/p' Directory.Build.props)"
 TFM_MAJOR="${TFM#net}"; TFM_MAJOR="${TFM_MAJOR%%.*}"
+
+# Build with the latest installed stable SDK of that same major, never a newer major or a preview.
+cat > global.json <<EOF
+{
+  "sdk": {
+    "version": "$TFM_MAJOR.0.100",
+    "rollForward": "latestFeature",
+    "allowPrerelease": false
+  }
+}
+EOF
+dotnet --version >/dev/null || { echo "ERROR: .NET SDK $TFM_MAJOR is not installed" >&2; exit 1; }
 
 # 0 when a nuspec's dependency-group TFMs ($1, one per line) include one usable
 # by $TFM. No groups = framework-neutral package (e.g. a dotnet tool).
@@ -266,6 +293,13 @@ add() {
   [[ -n "$ver" ]] || { echo "ERROR: cannot resolve a $TFM-compatible stable version of $pkg (network?)" >&2; exit 1; }
   dotnet add "$proj" package "$pkg" --version "$ver"
 }
+
+# Banned API analyzer for every project. GlobalPackageReference (CPM) keeps it out of each
+# csproj and private to the build; `dotnet add package` cannot write one, so edit the file.
+BANNED_PKG="Microsoft.CodeAnalysis.BannedApiAnalyzers"
+BANNED_VER="$(latest_stable "$BANNED_PKG")"
+[[ -n "$BANNED_VER" ]] || { echo "ERROR: cannot resolve a stable version of $BANNED_PKG (network?)" >&2; exit 1; }
+perl -0pi -e "s{</Project>}{\n  <ItemGroup>\n    <GlobalPackageReference Include=\"$BANNED_PKG\" Version=\"$BANNED_VER\" />\n  </ItemGroup>\n</Project>}" Directory.Packages.props
 
 # CQRS core lives in Application (single Cqrs/CQRS.cs); needs DI abstractions for AddCqrs assembly scanning
 add "$S.Application/$NAME.Application.csproj" Microsoft.Extensions.DependencyInjection.Abstractions

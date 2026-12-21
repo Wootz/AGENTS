@@ -1,0 +1,5 @@
+P:System.DateTime.Now;改用注入的 TimeProvider（docs/agents/dotnet-rules.md → Timezone & Time Abstraction）
+P:System.DateTime.UtcNow;改用注入的 TimeProvider（docs/agents/dotnet-rules.md → Timezone & Time Abstraction）
+P:System.DateTime.Today;改用注入的 TimeProvider（docs/agents/dotnet-rules.md → Timezone & Time Abstraction）
+P:System.DateTimeOffset.Now;改用注入的 TimeProvider（docs/agents/dotnet-rules.md → Timezone & Time Abstraction）
+P:System.DateTimeOffset.UtcNow;改用注入的 TimeProvider（docs/agents/dotnet-rules.md → Timezone & Time Abstraction）
