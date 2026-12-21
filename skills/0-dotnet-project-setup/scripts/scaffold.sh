@@ -8,6 +8,7 @@
 #   - project references
 #   - CPM files created FIRST so every `dotnet add package` respects CPM
 #   - package installation (versions auto-resolved to latest stable by `dotnet`)
+#   - test projects on xunit.v3 / Microsoft.Testing.Platform (the `dotnet new xunit` template is still v2)
 #   - Mapperly PrivateAssets csproj edit (no CLI flag exists for this)
 #   - conditional DB provider / OpenTelemetry / JWT auth packages
 #   - HybridCache + its L2 (db cache by default, Redis with --redis-cache)
@@ -135,12 +136,16 @@ TFM="$(sed -nE 's/.*<TargetFramework>(.*)<\/TargetFramework>.*/\1/p' Directory.B
 TFM_MAJOR="${TFM#net}"; TFM_MAJOR="${TFM_MAJOR%%.*}"
 
 # Build with the latest installed stable SDK of that same major, never a newer major or a preview.
+# xunit.v3 runs on Microsoft.Testing.Platform, which `dotnet test` uses only when "test.runner" says so.
 cat > global.json <<EOF
 {
   "sdk": {
     "version": "$TFM_MAJOR.0.100",
     "rollForward": "latestFeature",
     "allowPrerelease": false
+  },
+  "test": {
+    "runner": "Microsoft.Testing.Platform"
   }
 }
 EOF
@@ -235,6 +240,20 @@ dotnet new xunit    -n "$NAME.IntegrationTests" -o "$T.IntegrationTests" -f "$TF
 INTEG_CSPROJ="$T.IntegrationTests/$NAME.IntegrationTests.csproj"
 # portable in-place edit (macOS/BSD & GNU sed)
 perl -0pi -e 's/<Project Sdk="Microsoft\.NET\.Sdk">/<Project Sdk="Microsoft.NET.Sdk.Web">/' "$INTEG_CSPROJ"
+
+# `dotnet new xunit` still generates xUnit v2 on VSTest. Switch to xunit.v3, which runs on
+# Microsoft.Testing.Platform: the test project is an executable and the VSTest packages go away.
+# XUNIT_GENERATED_DISABLE_WARNINGS silences only xunit's generated entry point, which blocks on
+# a task and would trip BannedSymbols.txt (RS0030); hand-written tests are still checked.
+for c in "$T.UnitTests/$NAME.UnitTests.csproj" "$INTEG_CSPROJ"; do
+  perl -0pi -e '
+    s{\n[^\n]*<PackageReference Include="(?:coverlet\.collector|Microsoft\.NET\.Test\.Sdk|xunit\.runner\.visualstudio)"[^>]*?(?:/>|>.*?</PackageReference>)}{}gs;
+    s{Include="xunit"}{Include="xunit.v3"};
+    s{(\n\s*)(<IsPackable>)}{$1<OutputType>Exe</OutputType>$1<DefineConstants>\$(DefineConstants);XUNIT_GENERATED_DISABLE_WARNINGS</DefineConstants>$1$2};
+  ' "$c"
+  grep -q '"xunit.v3"' "$c" && grep -q '<OutputType>Exe' "$c" \
+    || { echo "ERROR: cannot switch $c to xunit.v3 (dotnet new xunit template changed?)" >&2; exit 1; }
+done
 
 # Remove template boilerplate
 find src   -name "Class1.cs"    -delete || true

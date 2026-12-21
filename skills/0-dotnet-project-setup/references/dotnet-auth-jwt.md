@@ -1179,7 +1179,7 @@ public sealed class LoginCommandHandlerTests
         AuthSession? added = null;
         await _sessions.AddAsync(Arg.Do<AuthSession>(s => added = s), Arg.Any<CancellationToken>());
 
-        var result = await CreateHandler().HandleAsync(new LoginCommand("user", "pass"));
+        var result = await CreateHandler().HandleAsync(new LoginCommand("user", "pass"), TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
         Assert.NotNull(added);
@@ -1197,7 +1197,7 @@ public sealed class LoginCommandHandlerTests
     {
         _credentials.ValidateAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((Guid?)null);
 
-        var result = await CreateHandler().HandleAsync(new LoginCommand("user", "wrong"));
+        var result = await CreateHandler().HandleAsync(new LoginCommand("user", "wrong"), TestContext.Current.CancellationToken);
 
         Assert.Equal(ErrorType.Unauthorized, result.Error!.Type);
         await _sessions.DidNotReceive().AddAsync(Arg.Any<AuthSession>(), Arg.Any<CancellationToken>());
@@ -1257,7 +1257,7 @@ public sealed class RefreshTokenCommandHandlerTests
     {
         _time.Advance(TimeSpan.FromMinutes(30));
 
-        var result = await CreateHandler().HandleAsync(new RefreshTokenCommand(_refreshToken, _xsrfToken));
+        var result = await CreateHandler().HandleAsync(new RefreshTokenCommand(_refreshToken, _xsrfToken), TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
         Assert.NotEqual(_refreshToken, result.Value!.RefreshToken);
@@ -1273,10 +1273,10 @@ public sealed class RefreshTokenCommandHandlerTests
     [Fact]
     public async Task 上一代_refresh_token_再被使用時撤銷整個_session()
     {
-        var rotated = await CreateHandler().HandleAsync(new RefreshTokenCommand(_refreshToken, _xsrfToken));
+        var rotated = await CreateHandler().HandleAsync(new RefreshTokenCommand(_refreshToken, _xsrfToken), TestContext.Current.CancellationToken);
         Assert.True(rotated.IsSuccess);
 
-        var reused = await CreateHandler().HandleAsync(new RefreshTokenCommand(_refreshToken, _xsrfToken));
+        var reused = await CreateHandler().HandleAsync(new RefreshTokenCommand(_refreshToken, _xsrfToken), TestContext.Current.CancellationToken);
 
         Assert.Equal(ErrorType.Unauthorized, reused.Error!.Type);
         Assert.NotNull(_session.RevokedAt);
@@ -1286,7 +1286,7 @@ public sealed class RefreshTokenCommandHandlerTests
     [Fact]
     public async Task XSRF_token_不符時拒絕且不更換_token()
     {
-        var result = await CreateHandler().HandleAsync(new RefreshTokenCommand(_refreshToken, SecureToken.Create()));
+        var result = await CreateHandler().HandleAsync(new RefreshTokenCommand(_refreshToken, SecureToken.Create()), TestContext.Current.CancellationToken);
 
         Assert.Equal(ErrorType.Unauthorized, result.Error!.Type);
         Assert.Equal(SecureToken.Hash(_refreshToken), _session.RefreshTokenHash);
@@ -1298,7 +1298,7 @@ public sealed class RefreshTokenCommandHandlerTests
     {
         _time.Advance(Settings.RefreshTokenIdleTimeout);
 
-        var result = await CreateHandler().HandleAsync(new RefreshTokenCommand(_refreshToken, _xsrfToken));
+        var result = await CreateHandler().HandleAsync(new RefreshTokenCommand(_refreshToken, _xsrfToken), TestContext.Current.CancellationToken);
 
         Assert.Equal(ErrorType.Unauthorized, result.Error!.Type);
     }
@@ -1308,7 +1308,7 @@ public sealed class RefreshTokenCommandHandlerTests
     {
         _session.RevokedAt = _time.GetUtcNow();
 
-        var result = await CreateHandler().HandleAsync(new RefreshTokenCommand(_refreshToken, _xsrfToken));
+        var result = await CreateHandler().HandleAsync(new RefreshTokenCommand(_refreshToken, _xsrfToken), TestContext.Current.CancellationToken);
 
         Assert.Equal(ErrorType.Unauthorized, result.Error!.Type);
     }
@@ -1319,7 +1319,7 @@ public sealed class RefreshTokenCommandHandlerTests
     [InlineData("not-a-token")]
     public async Task 格式錯誤的_refresh_token_直接拒絕(string? refreshToken)
     {
-        var result = await CreateHandler().HandleAsync(new RefreshTokenCommand(refreshToken, _xsrfToken));
+        var result = await CreateHandler().HandleAsync(new RefreshTokenCommand(refreshToken, _xsrfToken), TestContext.Current.CancellationToken);
 
         Assert.Equal(ErrorType.Unauthorized, result.Error!.Type);
         await _sessions.DidNotReceive().GetByIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
@@ -1331,7 +1331,7 @@ public sealed class RefreshTokenCommandHandlerTests
         _unitOfWork.CommitAsync(Arg.Any<CancellationToken>())
             .ThrowsAsync(new ConcurrencyConflictException("conflict", new Exception()));
 
-        var result = await CreateHandler().HandleAsync(new RefreshTokenCommand(_refreshToken, _xsrfToken));
+        var result = await CreateHandler().HandleAsync(new RefreshTokenCommand(_refreshToken, _xsrfToken), TestContext.Current.CancellationToken);
 
         Assert.Equal(ErrorType.Unauthorized, result.Error!.Type);
     }
@@ -1380,7 +1380,7 @@ public sealed class LogoutCommandHandlerTests
     {
         var (session, refreshToken, xsrfToken) = CreateSession();
 
-        var result = await CreateHandler().HandleAsync(new LogoutCommand(refreshToken, xsrfToken));
+        var result = await CreateHandler().HandleAsync(new LogoutCommand(refreshToken, xsrfToken), TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(_time.GetUtcNow(), session.RevokedAt);
@@ -1391,7 +1391,7 @@ public sealed class LogoutCommandHandlerTests
     [Fact]
     public async Task 沒有_refresh_token_時視為已登出()
     {
-        var result = await CreateHandler().HandleAsync(new LogoutCommand(null, null));
+        var result = await CreateHandler().HandleAsync(new LogoutCommand(null, null), TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
         await _unitOfWork.DidNotReceive().CommitAsync(Arg.Any<CancellationToken>());
@@ -1403,7 +1403,7 @@ public sealed class LogoutCommandHandlerTests
         var (session, refreshToken, xsrfToken) = CreateSession();
         session.RevokedAt = _time.GetUtcNow();
 
-        var result = await CreateHandler().HandleAsync(new LogoutCommand(refreshToken, xsrfToken));
+        var result = await CreateHandler().HandleAsync(new LogoutCommand(refreshToken, xsrfToken), TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
         await _unitOfWork.DidNotReceive().CommitAsync(Arg.Any<CancellationToken>());
@@ -1414,7 +1414,7 @@ public sealed class LogoutCommandHandlerTests
     {
         var (session, refreshToken, _) = CreateSession();
 
-        var result = await CreateHandler().HandleAsync(new LogoutCommand(refreshToken, SecureToken.Create()));
+        var result = await CreateHandler().HandleAsync(new LogoutCommand(refreshToken, SecureToken.Create()), TestContext.Current.CancellationToken);
 
         Assert.Equal(ErrorType.Unauthorized, result.Error!.Type);
         Assert.Null(session.RevokedAt);
@@ -1619,10 +1619,10 @@ public sealed class AuthFlowTests(AuthApiFactory factory) : IClassFixture<AuthAp
         AssertCookie(client.Cookie("refresh_token"), httpOnly: true, path: "/api/auth");
         AssertCookie(client.Cookie("XSRF-TOKEN"), httpOnly: false, path: "/");
 
-        var body = await response.Content.ReadFromJsonAsync<TokenBody>();
+        var body = await response.Content.ReadFromJsonAsync<TokenBody>(TestContext.Current.CancellationToken);
         Assert.False(string.IsNullOrEmpty(body!.AccessToken));
         Assert.Equal(client.Cookie("XSRF-TOKEN")!.Value.Value, body.XsrfToken);
-        Assert.DoesNotContain("refresh", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("refresh", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -1672,7 +1672,7 @@ public sealed class AuthFlowTests(AuthApiFactory factory) : IClassFixture<AuthAp
     public async Task Bearer_驗證的_POST_不需要_XSRF_token()
     {
         var login = await CreateClient().LoginAsync();
-        var body = await login.Content.ReadFromJsonAsync<TokenBody>();
+        var body = await login.Content.ReadFromJsonAsync<TokenBody>(TestContext.Current.CancellationToken);
 
         var response = await CreateClient().SendAsync(HttpMethod.Post, "/test/protected", withXsrf: false, bearer: body!.AccessToken);
 
@@ -1710,7 +1710,8 @@ public sealed class AuthFlowTests(AuthApiFactory factory) : IClassFixture<AuthAp
         var replay = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh");
         replay.Headers.Add("Cookie", $"refresh_token={oldRefresh}");
         replay.Headers.Add("X-XSRF-TOKEN", oldXsrf);
-        var replayed = await factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false }).SendAsync(replay);
+        var replayed = await factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false })
+            .SendAsync(replay, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, replayed.StatusCode);
 
         var afterRevoke = await client.SendAsync(HttpMethod.Get, "/test/protected");
@@ -1737,7 +1738,7 @@ public sealed class AuthFlowTests(AuthApiFactory factory) : IClassFixture<AuthAp
     {
         var client = CreateClient();
         var login = await client.LoginAsync();
-        var bearer = (await login.Content.ReadFromJsonAsync<TokenBody>())!.AccessToken;
+        var bearer = (await login.Content.ReadFromJsonAsync<TokenBody>(TestContext.Current.CancellationToken))!.AccessToken;
 
         var logout = await client.SendAsync(HttpMethod.Post, "/api/auth/logout");
 
