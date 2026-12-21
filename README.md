@@ -128,6 +128,31 @@ ln -s ~/.agents/AGENTS.md ~/.codex/AGENTS.md
 ln -s ~/.agents/skills ~/.codex/skills
 ```
 
+## CodeGraph（選用）
+
+[CodeGraph](https://github.com/colbymchenry/codegraph) 為專案建立程式碼索引，讓 agent 更快找到相關程式碼。不安裝也能正常使用此 repo，agent 會改用一般搜尋。
+
+要安裝時，先完成上方的 symlink，再安裝最新版：
+
+```bash
+# macOS / WSL
+curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh
+
+# Windows（PowerShell）
+irm https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.ps1 | iex
+```
+
+重新開啟終端機，再設定 agent（`--target` 只留下實際使用的 agent）：
+
+```bash
+codegraph install --target claude,codex,antigravity --location global --no-permissions --yes
+```
+
+- 安裝會在各 agent 的全域設定加入 MCP，並為 Claude Code 與 Codex 加入 prompt hook；完成後需重新啟動 agent，Codex 另需以 `/hooks` 信任該 hook。
+- 在要使用的專案目錄執行 `codegraph init` 建立索引。
+- CodeGraph 會收集匿名使用統計，可用 `codegraph telemetry off` 關閉。
+- 移除時執行 `codegraph uninstall`，會清除 agent 設定並刪除 CLI；`AGENTS.md` 的 CodeGraph 區塊也會被刪除，請以 `git restore AGENTS.md` 還原。
+
 ## Claude Code 狀態列
 
 1. 安裝 `jq`：
