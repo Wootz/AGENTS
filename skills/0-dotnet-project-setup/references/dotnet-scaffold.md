@@ -700,13 +700,26 @@ When FastEndpoints is chosen (SKILL.md item 10), these conventions replace the o
 - **`ExecuteAsync` returns `Task<TResponse>`** in FastEndpoints 8.x — return the response object directly. The older `Task` + `await SendOkAsync(...)` pattern found in many online samples does **not** compile against these generic base classes (CS0508)
 - Request/response records may co-locate in the endpoint file
 
+`Endpoints/Suppliers/SuppliersGroup.cs`:
+```csharp
+internal sealed class SuppliersGroup : Group
+{
+    public SuppliersGroup()
+    {
+        Configure("api/suppliers", ep => ep.Description(b => b.WithTags("Suppliers")));
+    }
+}
+```
+
+`Endpoints/Suppliers/CreateSupplierEndpoint.cs`:
 ```csharp
 internal sealed class CreateSupplierEndpoint(ICommandDispatcher commands)
     : Endpoint<CreateSupplierRequest, CreateSupplierResponse>
 {
     public override void Configure()
     {
-        Post("/api/v1/suppliers");
+        Post("/");
+        Group<SuppliersGroup>();
         Description(b => b
             .WithName("CreateSupplier")
             .WithSummary("Create a supplier")
