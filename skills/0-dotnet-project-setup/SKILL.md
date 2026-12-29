@@ -84,7 +84,7 @@ Ask these in the same upfront message and include the recommended default. If th
    - ✅ **Recommend enabling when**: microservices architecture; integration with external platforms (payment gateways, notification services, logistics); async workflows where services must react to each other's state changes; high-decoupling requirements between bounded contexts.
    - ❌ **Recommend skipping when**: simple monolith or internal tool with no inter-service communication; all business flows are synchronous and self-contained; team lacks message broker operational experience and the project doesn't justify the overhead.
    - Compatible with **both** Rich and Anemic Domain Models — Integration Events are an Application/Infrastructure concern, not a domain modelling concern.
-   - If enabled: scaffold only the minimal event contracts needed by the confirmed use case, such as `Application/IntegrationEvents/` and `Application/Interfaces/IEventBus.cs`, plus a broker-specific implementation in `Infrastructure/`. Ask which message broker to target (RabbitMQ, Azure Service Bus, Kafka, etc.).
+   - If enabled: scaffold only the minimal event contracts needed by the confirmed use case, such as `Application/IntegrationEvents/` and `Application/Interfaces/IEventBus.cs`, plus a broker-specific implementation and `FakeEventBus` in `Infrastructure/`, selected by `EventBus:UseFake` (`references/dotnet-rules.md` → External Services). Ask which message broker to target (RabbitMQ, Azure Service Bus, Kafka, etc.).
 10. **Endpoints** — **one class per API endpoint, mounted through Route Groups; fixed, never asked.** An endpoint maps 1:1 to a command or query. Inline lambdas in `Program.cs`, several endpoints in one class, and MVC Controllers are never scaffolded. Only the implementation is a choice:
 
    | Option | When |
@@ -279,7 +279,8 @@ Before declaring the scaffold complete, verify:
 - [ ] Every GUID ID is assigned in application code with `Guid.CreateVersion7()`; keys are `ValueGeneratedNever()`; no `Guid.NewGuid()` and no database-generated ID; on SQL Server every GUID-keyed table uses `HasGuidKey()` (nonclustered PK + `ClusterKey` clustered index)
 - [ ] `EndpointLocationTests` exists and passes (default endpoint variant)
 - [ ] Errors are RFC 7807 Problem Details end to end: `Api/Endpoints/ErrorExtensions.cs` is the only `ErrorType` → status mapping (400/401/403/404, no 409); endpoints validate with `ValidateAsync` + `Results.ValidationProblem(...)`, never `ValidateAndThrowAsync`; `Program.cs` registers `AddProblemDetails()`, `UseExceptionHandler()` and `UseStatusCodePages()`
-- [ ] If Event-Driven Design enabled: `Application/IntegrationEvents/` scaffolded, `IEventBus` defined in `Application/Interfaces/`, stub implementation in `Infrastructure/`
+- [ ] If Event-Driven Design enabled: `Application/IntegrationEvents/` scaffolded, `IEventBus` defined in `Application/Interfaces/`, broker implementation and `FakeEventBus` in `Infrastructure/`
+- [ ] Every external service has an interface, a `FakeXxx` in `Infrastructure`, and a `UseFake` key in its `appsettings` section — `false` in `appsettings.json`, `true` in `appsettings.Development.json` — that `AddInfrastructure()` uses to register exactly one implementation
 - [ ] Exactly one DB provider package is added in `Api`, matching the user-selected database
 - [ ] `appsettings` declares `ConnectionStrings:Write` **and** `ConnectionStrings:Read`; both are consumed — `WriteDbContext` binds to `Write`, `ReadDbContext` to `Read` — and without a replica both hold the same value
 - [ ] Each aggregate has its own named `IXxxRepository` declaring only the operations its callers use, with no shared base interface
@@ -320,6 +321,7 @@ These hold regardless of what the user asks:
 - **Domain purity**: `Domain` project has **zero** `<PackageReference>` entries. *(rules.md → Backend Core Isolation)*
 - **Aggregate boundary**: no cross-aggregate references to non-root entities; communicate via repository interfaces or domain events. *(rules.md → DDD Building Blocks)*
 - **Release version**: git tag or build date, plus the 7-character commit, on every log entry; never edit `<Version>` by hand. *(rules.md → Release Version)*
+- **External services**: interface + `FakeXxx` + a `UseFake` key per service (`false` in `appsettings.json`, `true` in `appsettings.Development.json`). *(rules.md → External Services)*
 - **Secrets**: env vars / secret managers only — nothing hardcoded; `.gitignore` excludes secrets, env files, build output.
 - **Persistence & UoW**: EF Core default for aggregate/transactional writes; Dapper/raw SQL for reporting/perf. Everything commits through `IUnitOfWork.CommitAsync()` — handlers never call `SaveChangesAsync()` or manage transactions. No Persistence-local plumbing interfaces. *(rules.md → Data Access)*
 - **CQRS + read/write split (mandatory, never a user choice)**: two contexts (`WriteDbContext`/`ReadDbContext`) and two repository families always exist. CommandHandlers (incl. their reads) use the write side; simple QueryHandlers use EF + `AsNoTracking()` on the read side; complex/reporting queries use Dapper on the read connection unless read-your-writes is required and documented. *(rules.md → CQRS Implementation)*

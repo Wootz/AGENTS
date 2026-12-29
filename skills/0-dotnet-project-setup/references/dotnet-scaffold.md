@@ -1141,7 +1141,7 @@ dotnet ef migrations add InitialCreate --context WriteDbContext \
 }
 ```
 
-With `--redis-cache`, `ConnectionStrings` also holds `"Redis": ""`. With Auth = JWT, both files gain the `Jwt` section (and Development the `Cors` section) from `dotnet-auth-jwt.md` → `appsettings` additions.
+With `--redis-cache`, `ConnectionStrings` also holds `"Redis": ""`. With Auth = JWT, both files gain the `Jwt` section (and Development the `Cors` section) from `dotnet-auth-jwt.md` → `appsettings` additions. Each external service adds its own section to both files, with `UseFake` `false` in `appsettings.json` and `true` in `appsettings.Development.json` (`dotnet-rules.md` → External Services).
 
 `Write` and `Read` are always both present and both consumed — `WriteDbContext` binds to `Write`, `ReadDbContext` to `Read` (SKILL.md item 4). With no replica they hold the same value, so adding a replica later is a config change rather than a rename across every environment and secret store.
 

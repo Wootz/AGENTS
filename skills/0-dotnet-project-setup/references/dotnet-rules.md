@@ -43,7 +43,18 @@
 - 🌐 **Timezone & Time Abstraction**: 📢 **[MANDATORY]** Before running DB migrations or designing schemas, explicitly ask the user for the targeted database timezone. Any expiration/time logic must use **`TimeProvider`** instead of direct system clock calls (enforced in `src/`, see Banned APIs).
 
 ## 🔌 Environment Isolation & Test Backdoors
-- 🔌 **Service Toggle**: External services (Email, Storage, Queues) must be interface-driven. In Dev/Test envs, they must default to `LocalFileStorage`, `MockEmailSender` (logs only), or In-Memory Queues.
+- 🔌 **External Services**: Every external service (email, SMS, storage, message broker, payment, any third-party Web API) has all three of:
+  - **An interface**, placed per the layering rules: `Domain` when a Domain Service needs the capability, otherwise `Application/Interfaces/`.
+  - **A fake**, `FakeXxx`, in `Infrastructure` beside the real implementation. It makes no outbound call: it logs what it would have sent and returns a plausible success result (storage writes to a local folder, a queue stays in memory).
+  - **A `UseFake` switch** in the service's own `appsettings` section: `false` in `appsettings.json`, overridden to `true` in `appsettings.Development.json`. `AddInfrastructure()` reads it and registers exactly one implementation.
+  ```csharp
+  // appsettings.json："Payment": { "UseFake": false, "BaseUrl": "..." }；appsettings.Development.json："Payment": { "UseFake": true }
+  if (configuration.GetValue<bool>("Payment:UseFake"))
+      services.AddScoped<IPaymentGateway, FakePaymentGateway>();
+  else
+      services.AddHttpClient<IPaymentGateway, PaymentGateway>(c => c.BaseAddress = new Uri(configuration["Payment:BaseUrl"]!))
+          .AddStandardResilienceHandler();
+  ```
 - 🔐 **OTP & Auth Bypass**: Dev/Test environments may support a `FixedOTP` config (e.g., "123456") and a testing header (e.g., `X-Test-User-Id`) when automated tests need to bypass interactive authentication. These backdoors must be disabled in production.
 
 ## ⚙️ Environment & Architecture
