@@ -26,7 +26,7 @@
 | :--- | :--- | :--- |
 | `0-doc-01-spec` | 依 SRS 寫功能規格（Spec Kit 格式），只寫 WHAT／WHY | `docs/specs/` |
 | `0-doc-02-plan` | 依已核准的 Spec 寫實作計畫與任務清單 | `docs/plans/` |
-| `0-doc-03-system-design` | 系統設計規格書（arc42 精簡版），結案或功能完成後同步 | `docs/architecture/` |
+| `0-doc-03-system-design` | 系統設計規格書（arc42 精簡版）與已知問題清單，結案或功能完成後同步 | `docs/architecture/`、`docs/已知問題.md` |
 
 ### 專案建置與工具
 

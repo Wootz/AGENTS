@@ -15,6 +15,7 @@ Cite a recorded item's source inline in parentheses, e.g. `（來源：ADR-0003�
 **版本日期**：[YYYY-MM-DD]
 
 > 功能規格：`docs/specs/`（有才寫）
+> 已知問題：[已知問題.md](../已知問題.md)
 
 ---
 
@@ -142,7 +143,16 @@ Cite a recorded item's source inline in parentheses, e.g. `（來源：ADR-0003�
 | 項目 | 影響 | 建議處理 |
 | :--- | :--- | :--- |
 
-[包含程式碼中的 `TODO:` 標記、已知限制]
+[尚未發生、但可能影響系統的架構風險]
+
+### 11.1 已知問題摘要
+
+影響、位置、暫行做法等細節見 [已知問題.md](../已知問題.md)。
+
+| 編號 | 嚴重度 | 類型 | 問題 |
+| :--- | :--- | :--- | :--- |
+
+[與已知問題.md 一致，逐筆列出所有未解決問題（含程式碼中的 `TODO:` 標記、已知限制、技術債），每筆一句。沒有時寫「目前無已知問題」]
 
 ## 12. 名詞表
 
@@ -179,4 +189,36 @@ Cite a recorded item's source inline in parentheses, e.g. `（來源：ADR-0003�
 ## 狀態與流程
 
 [本模組專屬的狀態機與循序圖]
+```
+
+## Known issues file (`docs/已知問題.md`)
+
+Columns:
+
+- **編號** — `KI-001`, `KI-002`, … in order of first entry; a resolved ID is never reused.
+- **嚴重度** — `高`: wrong data, a security hole, or a main function unusable with no workaround. `中`: a function limited or needing a workaround. `低`: user experience or internal quality only. Sort rows 高 → 低, then by 編號.
+- **類型** — `缺陷`, `限制`, `未實作`, `規格不符`, `技術債`.
+- **位置** — `path:line`, module or route; several when markers share a row.
+- **暫行做法** — the workaround in use, or `無`.
+- **狀態** — `待處理`, or `待決定：<誰決定>` when a decision is pending.
+- **來源** — the code marker's path, or the cited source as in the main document.
+
+```markdown
+# [系統名稱] 已知問題
+
+**版本日期**：[YYYY-MM-DD]
+
+> 系統設計規格書：[系統設計規格書.md](architecture/系統設計規格書.md)
+
+[只列目前仍存在的問題；沒有時寫「目前無已知問題」]
+
+| 編號 | 嚴重度 | 類型 | 問題 | 影響 | 位置 | 暫行做法 | 狀態 | 來源 | 登錄日期 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+
+---
+
+## 異動紀錄
+
+| 日期 | 新增 | 已解決 | 來源 |
+| :--- | :--- | :--- | :--- |
 ```
