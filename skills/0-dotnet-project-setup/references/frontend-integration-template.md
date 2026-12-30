@@ -47,7 +47,7 @@ login / refresh 成功的 body（refresh token 永遠不在 body 裡）：
 }
 ```
 
-瀏覽器前端不需要使用這個 body，cookie 已經設定好；body 是給非瀏覽器的 Bearer client 用（見第 7 節）。
+瀏覽器前端不需要使用這個 body，cookie 已經設定好；body 是給非瀏覽器的 Bearer client 用（見第 8 節）。
 
 ## 4. Cookie
 

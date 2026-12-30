@@ -20,14 +20,14 @@ To run frontend and backend together, combine the backend coreclr configuration 
 ## Step 1: Inspect the project
 
 ```bash
-# WebApi project path and assembly name (determine the dll path)
-find . -name "*.csproj" -path "*WebApi*" -not -path "*/obj/*"
+# Api project path and assembly name (determine the dll path)
+find . -name "*Api.csproj" -not -path "*/obj/*"
 
 # TargetFramework (the <tfm> in bin/Debug/<tfm>/)
-grep -h "TargetFramework" **/Directory.Build.props **/*WebApi*.csproj 2>/dev/null
+grep -h "TargetFramework" **/Directory.Build.props **/*Api.csproj 2>/dev/null
 
 # Backend port
-cat <WebApi project>/Properties/launchSettings.json
+cat <Api project>/Properties/launchSettings.json
 
 # Frontend dev server port and package manager
 cat frontend/vite.config.ts; ls frontend/pnpm-lock.yaml frontend/package-lock.json frontend/yarn.lock 2>/dev/null
@@ -52,7 +52,7 @@ Three tasks. `build` uses `"type": "process"` (VS Code's standard form for .NET)
       "type": "process",
       "args": [
         "build",
-        "${workspaceFolder}/<WebApi project path>.csproj",
+        "${workspaceFolder}/<Api project path>.csproj",
         "/property:GenerateFullPaths=true",
         "/consoleloggerparameters:NoSummary"
       ],
@@ -65,7 +65,7 @@ Three tasks. `build` uses `"type": "process"` (VS Code's standard form for .NET)
       // --emptyOutDir 讓 Vite 願意寫入專案外的目錄並清掉舊產物。
       "label": "build-frontend-to-wwwroot",
       "type": "shell",
-      "command": "pnpm exec vite build --outDir ../<WebApi project dir>/wwwroot --emptyOutDir",
+      "command": "pnpm exec vite build --outDir ../<Api project dir>/wwwroot --emptyOutDir",
       "options": { "cwd": "${workspaceFolder}/frontend" },
       "problemMatcher": [],
       "presentation": { "reveal": "always", "panel": "shared", "group": "servers" }
@@ -111,9 +111,9 @@ The `endsPattern` of an `isBackground` task must match the dev server's real out
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "build",
-      "program": "${workspaceFolder}/<WebApi project dir>/bin/Debug/<tfm>/<assembly name>.dll",
+      "program": "${workspaceFolder}/<Api project dir>/bin/Debug/<tfm>/<assembly name>.dll",
       "args": [],
-      "cwd": "${workspaceFolder}/<WebApi project dir>",
+      "cwd": "${workspaceFolder}/<Api project dir>",
       "stopAtEntry": false,
       // 啟動後自動開啟瀏覽器（pattern 的選擇見下方說明）。
       "serverReadyAction": {
@@ -155,7 +155,7 @@ VS Code lists every configuration and compound in the launch list, so the settin
 
 `"presentation": { "hidden": true }` removes it from the list while it still works inside the compound. The user sees only the two meaningful options.
 
-Naming matters too: a technical name like `.NET 後端偵錯 (WebApi)` makes the user work out the difference. Name by **use case** instead, e.g. 「單站台模式 (前後端同源)」 and 「開發模式 (前端 HMR + 後端)」, so the right choice is obvious at a glance.
+Naming matters too: a technical name like `.NET 後端偵錯 (Api)` makes the user work out the difference. Name by **use case** instead, e.g. 「單站台模式 (前後端同源)」 and 「開發模式 (前端 HMR + 後端)」, so the right choice is obvious at a glance.
 
 ## serverReadyAction: the log level may swallow the matched message
 
@@ -180,7 +180,7 @@ Once `Microsoft` is raised to Warning, the message is filtered out and the patte
 So confirm the message really exists before configuring it:
 
 ```bash
-grep -n "MinimumLevel" -A5 <WebApi project dir>/appsettings.json
+grep -n "MinimumLevel" -A5 <Api project dir>/appsettings.json
 ```
 
 If `Microsoft` is overridden to Warning or higher, match a startup message the project is sure to log (e.g. a custom HostedService's startup log) and give a fixed URL in `uriFormat`:
@@ -204,7 +204,7 @@ Mind the timing with a HostedService message: it may be logged before Kestrel bi
 Add the frontend build output to `.gitignore`:
 
 ```
-<WebApi project dir>/wwwroot/
+<Api project dir>/wwwroot/
 ```
 
 No `.gitkeep` is needed — the `build` task creates the directory through `dependsOn`.
@@ -212,8 +212,8 @@ No `.gitkeep` is needed — the `build` task creates the directory through `depe
 Verify (mimicking how the debugger starts it, on a free port):
 
 ```bash
-dotnet build <WebApi project>.csproj
-cd <WebApi project dir>
+dotnet build <Api project>.csproj
+cd <Api project dir>
 ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5299 \
   dotnet bin/Debug/<tfm>/<assembly name>.dll
 ```

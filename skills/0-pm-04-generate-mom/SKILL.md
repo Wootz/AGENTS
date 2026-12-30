@@ -48,7 +48,7 @@ Write to `docs/meetings/{YYYY-MM-DD}_{主題}.md`.
 
 ### 6. Ask which 🔴 items get a CR
 
-Many 🔴 items end as Phase 2 or are dropped, so list them at delivery and ask which need a CR. For each one chosen, run `0-pm-07-generate-change-request` and put its number in the MOM; several 🔴 items that together make one feature go in one CR. The rest record the client's choice (Phase 2, dropped) in the CR column.
+Many 🔴 items end as Phase 2 or are dropped, so list them at delivery and ask which need a CR. For each one chosen, run `0-pm-07-generate-change-request` and put its number in the MOM; several 🔴 items that together make one feature go in one CR. For the rest, record the client's choice (Phase 2 or 不做) in the 狀態 column and put 「—」 in the CR column.
 
 ## Template
 
@@ -80,7 +80,7 @@ Under each Q, write only the block for the light it got.
 - 判定人：[PM]，期限：[YYYY-MM-DD]
 
 🔴 **超出範圍** — [SOW-2.2.x 明確排除／SOW 未涵蓋]
-- CR：[CR 編號／待決定／Phase 2／不做]
+- 處理方式：[CR 編號／待決定／Phase 2／不做]
 - ⚠️ 客戶簽署 CR 前不得開發
 
 ⚠️ **警示用語**：[「順便…」原句，若有]
@@ -106,7 +106,7 @@ Under each Q, write only the block for the light it got.
 
 | 項目 | 依據 | 客戶要求 | CR | 狀態 |
 | :--- | :--- | :--- | :--- | :--- |
-| Q[n] | [SOW-2.2.x／未涵蓋] | [要求] | [CR 編號／待決定] | [待決定／待簽核／Phase 2／不做] |
+| Q[n] | [SOW-2.2.x／未涵蓋] | [要求] | [CR 編號／待決定／—] | [待決定／待簽核／Phase 2／不做] |
 
 ### 🟡 待 PM 判定
 

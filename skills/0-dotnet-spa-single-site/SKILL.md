@@ -57,9 +57,9 @@ server: {
 
 ## Step 3: Serve static files and an SPA fallback from the backend
 
-Add three parts to `Program.cs`; order matters.
+`Program.cs` serves the frontend from `wwwroot` (static files and the SPA fallback) and maps no API route; order matters.
 
-**Static file serving** goes before the API endpoints:
+**Static file serving** goes before `UseAuthentication` / `UseAuthorization` and the API endpoints; after them, a project that requires sign-in by default answers 401 for the assets:
 
 ```csharp
 // 前後端整合為單一站台後，以 HTTP 對外提供服務；啟用 HTTPS 重導向會讓沒有憑證的
@@ -75,12 +75,24 @@ app.UseStaticFiles();
 
 The `UseHttpsRedirection` part is often overlooked: locally the dev certificate hides the problem, but in a deployment without a certificate the frontend fails to load entirely. A configurable switch is safer.
 
-**Remove any endpoint on the root path.** Many projects have `app.MapGet("/", () => "API is running!")`, which shadows `index.html`. Move the liveness check to `/api/system/health`:
+**Exception: a project that signs users in with cookies** (including Auth = JWT from `0-dotnet-project-setup`) keeps its unconditional `app.UseHttpsRedirection()` and `UseHsts()`, and the site needs a certificate. Its cookies are `Secure` outside Development, so over HTTP the browser drops them and nobody can sign in.
+
+**Remove any endpoint on the root path.** Many projects have `app.MapGet("/", () => "API is running!")`, which shadows `index.html`. Move the liveness check to `/api/system/health`, written the way the project writes its other endpoints. In a project from `0-dotnet-project-setup` that is an endpoint class, `Api/Endpoints/System/HealthCheckEndpoint.cs`, listed in a `SystemGroup` (`/api/system`) that `Program.cs` mounts:
 
 ```csharp
-// 根路徑改由 UseDefaultFiles/UseStaticFiles 提供前端 index.html；
-// 後端存活檢查移至 /api/system/health。
-app.MapGet("/api/system/health", () => Results.Ok(new { status = "ok" }));
+// 根路徑改由 wwwroot 的前端 index.html 提供；後端存活檢查移至 /api/system/health。
+internal sealed class HealthCheckEndpoint : IEndpoint
+{
+    public static void Map(IEndpointRouteBuilder group) => group
+        .MapGet("/health", HandleAsync)
+        .WithName("HealthCheck")
+        .WithSummary("Liveness check")
+        .WithDescription("Returns ok while the site is running.")
+        .AllowAnonymous();
+
+    private static Task<IResult> HandleAsync() =>
+        Task.FromResult(Results.Ok(new { status = "ok" }));
+}
 ```
 
 **The SPA fallback goes after all endpoints.** With history-mode routing, reloading a deep route like `/projects/1` returns 404 because no such file exists on the server:
@@ -108,14 +120,16 @@ app.MapFallback((HttpContext context) =>
     }
 
     return Results.File(indexPath, "text/html");
-});
+}).AllowAnonymous(); // 登入頁也由前端提供，未登入時必須能載入；API 的驗證規則不受影響
 ```
+
+`AllowAnonymous()` is what lets a signed-out user load the site: the fallback also answers `/`, so when the project requires sign-in by default, even the home page returns 401 without it.
 
 Excluding `/api` is essential: without it, a mistyped API URL returns HTML instead of 404, and the frontend fails parsing that HTML as JSON with an error that is hard to trace. The `WebRootPath` null check is not redundant either — it is null when `wwwroot` does not exist, and `Path.Combine` would throw.
 
 ## Step 4: Build the frontend automatically on publish
 
-Add MSBuild targets to the WebApi `.csproj` so `dotnet publish` builds frontend and backend in one go. Hook into `PrepareForPublish` rather than `Build`, so everyday `dotnet build` and test runs are not slowed by the frontend build:
+Add MSBuild targets to the Api `.csproj` so `dotnet publish` builds frontend and backend in one go. Hook into `PrepareForPublish` rather than `Build`, so everyday `dotnet build` and test runs are not slowed by the frontend build:
 
 ```xml
 <PropertyGroup>
@@ -162,12 +176,12 @@ Nothing that exists only for local development or testing is published: it overw
 
 ```bash
 # 本機資料庫、log、開發用設定檔與其他執行時產生的檔案
-find <WebApi project dir> \( -name "*.db*" -o -name "*.log" -o -name "appsettings.*.json" \) -not -path "*/bin/*" -not -path "*/obj/*"
+find <Api project dir> \( -name "*.db*" -o -name "*.log" -o -name "appsettings.*.json" \) -not -path "*/bin/*" -not -path "*/obj/*"
 # log 與本機儲存的輸出目錄（Serilog 的 path、LocalFileStorage 的根目錄）
-grep -n "path\|Path\|Directory" <WebApi project dir>/appsettings*.json
+grep -n "path\|Path\|Directory" <Api project dir>/appsettings*.json
 ```
 
-Then exclude every one of them in the WebApi `.csproj`. The block below covers the usual set; add the project's own directories (local upload storage, test fixtures) to both lines:
+Then exclude every one of them in the Api `.csproj`. The block below covers the usual set; add the project's own directories (local upload storage, test fixtures) to both lines:
 
 ```xml
 <!-- 僅供本機開發／測試使用的檔案一律不隨 publish 輸出：開發設定、本機資料庫、log。 -->
@@ -188,7 +202,7 @@ If the project has a test authentication bypass (e.g. `Testing:EnableTestUserHea
 Integration problems almost always surface only after a build, so actually publish and start it; reading the code is not enough:
 
 ```bash
-dotnet publish <WebApi project path> -c Release -o /tmp/publish-test
+dotnet publish <Api project path> -c Release -o /tmp/publish-test
 cd /tmp/publish-test && ASPNETCORE_URLS=http://localhost:5299 ./<project name>
 ```
 
@@ -196,8 +210,8 @@ Check each item (on a free port, so it does not collide with a running dev backe
 
 | Path | Expected |
 |---|---|
-| `/` | 200 text/html |
-| Deep route such as `/projects/1` | 200 text/html (fallback works) |
+| `/`, signed out | 200 text/html |
+| Deep route such as `/projects/1`, signed out | 200 text/html (fallback works) |
 | `/api/<real endpoint>` | 200 application/json |
 | `/api/nonexistent` | 404, **not** HTML |
 | `/assets/*.js` | 200 text/javascript |

@@ -11,7 +11,7 @@
 
 ## Architecture
 
-This project follows **DDD (Domain-Driven Design) + Clean Architecture + CQRS**.
+This project follows **Clean Architecture + CQRS**. Call it DDD only when the Rich Domain Model is chosen; the default Anemic model is not DDD (see dotnet-rules.md -> *Domain Model Style*).
 
 Dependency direction (outer → inner):
 
@@ -48,7 +48,7 @@ Key principles:
 │   │   └── dotnet-rules.md                      # Full .NET development rules copied from this skill
 │   └── frontend-integration.md                  # Auth = JWT only: the frontend contract (dotnet-auth-jwt.md)
 ├── src/
-│   ├── <ProjectName>.Domain/                   # DDD Domain layer — zero framework dependencies
+│   ├── <ProjectName>.Domain/                   # Domain layer — zero framework dependencies
 │   │   ├── Common/                             # Result<T>, Result, Error, ErrorType (domain operation outcomes)
 │   │   ├── Entities/                           # Aggregate roots and entities
 │   │   ├── ValueObjects/                       # Immutable value objects (record types)
@@ -290,13 +290,15 @@ dotnet add src/<ProjectName>.Api/ package Microsoft.AspNetCore.Authentication.Jw
 
 > **DB Provider Selection**: Ask the user which database they are targeting before step 10. Add the chosen provider to **both** the Api project (owns DI registration) and the Persistence project (needed by `dotnet ef` migrations). Record the choice in `Directory.Packages.props` under a `<!-- DB Provider -->` comment.
 
-> **EF Core Migrations**: The DB provider lives in both Api and Persistence (see step 10). `dotnet-ef` is installed as a **local tool** (committed via `.config/dotnet-tools.json`); run `dotnet tool restore` to install on a fresh clone. Always specify both projects when running migrations:
+> **EF Core Migrations**: The DB provider lives in both Api and Persistence (see step 10). `dotnet-ef` is installed as a **local tool** (committed via `.config/dotnet-tools.json`); run `dotnet tool restore` to install on a fresh clone. Always specify the write context and both projects when running migrations:
 > ```bash
 > dotnet ef migrations add <MigrationName> \
+>   --context WriteDbContext \
 >   --project src/<ProjectName>.Persistence \
 >   --startup-project src/<ProjectName>.Api
 >
 > dotnet ef database update \
+>   --context WriteDbContext \
 >   --project src/<ProjectName>.Persistence \
 >   --startup-project src/<ProjectName>.Api
 > ```
@@ -575,7 +577,7 @@ Api/Endpoints/
 - A request record lives in its endpoint's file; the response is the command/query's own `XxxResponse`
 - `HandleAsync` validates, dispatches and unwraps — success returns `result.Value`, failure returns `result.Error!.ToProblem()` from `Endpoints/ErrorExtensions.cs` (below), the only place that maps `ErrorType` to a status code
 - Group file: `<Feature>Group` with a `Map<Feature>Group` extension. It calls `MapGroup` once — route prefix, `.WithTags()`, group-wide auth and filters — and lists every endpoint with `MapEndpoint<T>()`. The list is explicit (no assembly scanning): the group file shows the resource's whole API surface, and an endpoint left off it returns 404, which its integration test catches
-- `Program.cs` only calls `app.Map<Feature>Group()` — no routes and no handler logic inside; `Testing Setup` → Endpoint location guard enforces it
+- `Program.cs` only calls `app.Map<Feature>Group()` — no API routes and no handler logic inside (serving `wwwroot` is exempt); `Testing Setup` → Endpoint location guard enforces it
 - Keep each endpoint file small: one endpoint and its request record. Shared helpers go to their own file under `Endpoints/`, never into an endpoint or group file
 
 `Endpoints/IEndpoint.cs`:
@@ -1210,6 +1212,7 @@ public sealed class EndpointLocationTests(WebApplicationFactory<Program> factory
         var apiAssembly = typeof(Program).Assembly;
 
         var offenders = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .Where(endpoint => endpoint is not RouteEndpoint { Order: int.MaxValue }) // MapFallback：提供 wwwroot 的前端頁面，不是 API
             .Select(endpoint => endpoint.Metadata.GetMetadata<MethodInfo>())
             .Where(method => method?.DeclaringType?.Assembly == apiAssembly)
             .Where(method => method!.DeclaringType!.IsNested // lambda 會編譯成巢狀類別
@@ -1223,7 +1226,7 @@ public sealed class EndpointLocationTests(WebApplicationFactory<Program> factory
 }
 ```
 
-Framework routes (OpenAPI, Scalar) belong to other assemblies and are ignored. Under the FastEndpoints variant this test is not needed: the framework only discovers `Endpoint<>` classes.
+Framework routes (OpenAPI, Scalar) belong to other assemblies and are ignored; so is the SPA fallback that serves `wwwroot`, which `MapFallback` registers with order `int.MaxValue`. Under the FastEndpoints variant this test is not needed: the framework only discovers `Endpoint<>` classes.
 
 ### WebApplicationFactory — three traps that cost real debugging time
 

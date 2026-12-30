@@ -17,14 +17,14 @@ The generated script's comments and messages are in Traditional Chinese (正體�
 
 | Placeholder | Replace with |
 |---|---|
-| `{{PROJECT_PATH}}` | Relative path of the WebApi `.csproj`, e.g. `backend/src/Acme.WebApi/Acme.WebApi.csproj` |
+| `{{PROJECT_PATH}}` | Relative path of the Api `.csproj`, e.g. `backend/src/Acme.Api/Acme.Api.csproj` |
 | `{{APP_DISPLAY_NAME}}` | Project name shown in the title banner |
 | `{{REMINDERS}}` | Closing reminders (see below) |
 
 Find the real project path rather than guessing:
 
 ```bash
-find . -name "*.csproj" -path "*WebApi*" -not -path "*/obj/*"
+find . -name "*Api.csproj" -not -path "*/obj/*"
 ```
 
 Then check that the project carries a version: `<Version>` set in `Directory.Build.props` or the `.csproj`, and `APP_VERSION` read in the frontend's `vite.config.ts`. When either is missing, tell the user and offer `0-release-version` → Set up; the script still runs, but without `<Version>` an untagged deployment reports `1.0.0+<commit>` instead of the date, and without `APP_VERSION` the frontend reports nothing.

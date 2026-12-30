@@ -71,28 +71,13 @@ print('card', xs[0], xs[-1], 'width', xs[-1] - xs[0] + 1)
 
 ## Step 3: Verify the implementation
 
-After the change, measure rendered values with Playwright, with the viewport matching the design (phone 390×844, desktop per canvas width).
+After the change, measure the rendered screen with `scripts/verify_rendered.js`:
 
-```javascript
-() => {
-  const card = document.querySelector('SELECTOR');
-  const inner = document.querySelector('INNER_SELECTOR');
-  const c = card.getBoundingClientRect();
-  const i = inner.getBoundingClientRect();
-  const SCALE = 1.5;  // design canvas scale
-  return {
-    viewport: window.innerWidth,
-    cardWidth: Math.round(c.width),
-    designWidth: Math.round(525 / SCALE),      // measured design value ÷ scale
-    innerPad: Math.round(i.left - c.left),
-    designPad: Math.round(32 / SCALE),
-    innerCentre: Math.round((i.left + i.right) / 2),
-    cardCentre: Math.round((c.left + c.right) / 2),
-  };
-}
-```
+1. Set the viewport to match the design (phone 390×844, desktop per canvas width).
+2. In a copy of the script, set `SCALE` to the design canvas scale, list each element in `TARGETS` with its selector and the raw width measured in the design (not divided by the scale), and list the pairs that should share a center in `ALIGN`.
+3. Paste it into Playwright's `browser_evaluate`. `issues` lists every element not found, width more than 1px off and center more than 2px off; `verdict` sums them up.
 
-1px off is acceptable (rounding); 5px or more needs investigating.
+A 1px difference is rounding; look into everything in `issues`. The script reports heights without comparing them, and does not cover padding or gaps: compare those yourself, taking a gap as the difference between two `getBoundingClientRect()` edges (e.g. inner `left` − card `left`) against the design value ÷ scale.
 
 ## What to measure
 
