@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["answer", "key_points", "sources", "unresolved"],
+  "properties": {
+    "answer": { "type": "string" },
+    "key_points": { "type": "array", "items": { "type": "string" } },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "url"],
+        "properties": {
+          "title": { "type": "string" },
+          "url": { "type": "string" }
+        }
+      }
+    },
+    "unresolved": { "type": "array", "items": { "type": "string" } }
+  }
+}

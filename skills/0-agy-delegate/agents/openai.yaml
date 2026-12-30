@@ -1,0 +1,5 @@
+interface:
+  display_name: "Agy Delegate"
+  short_description: "用 agy 讀大量文件或程式"
+policy:
+  allow_implicit_invocation: false

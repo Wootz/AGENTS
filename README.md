@@ -40,6 +40,7 @@
 | `0-release-version` | 前後端發行版號：設定版號顯示，發行時建議號碼並在確認後打 git tag |
 | `0-qa-figma-alignment` | 畫面對齊 Figma 設計稿，並留下比對證據 |
 | `0-qa-package-compliance` | 檢查套件授權、版本、發布天數與維護狀態是否符合 AGENTS.md |
+| `0-agy-delegate` | 手動觸發：用 Antigravity CLI（agy）讀大量文件或程式；Claude 負責審查與查證決策事實 |
 
 ## 非自建 Skill
 
