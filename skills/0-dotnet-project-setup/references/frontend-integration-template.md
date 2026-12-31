@@ -64,7 +64,7 @@ login / refresh 成功的 body（refresh token 永遠不在 body 裡）：
 
 每個請求都要：
 1. 帶上 cookie：fetch 用 `credentials: 'include'`；axios 用 `withCredentials: true`。
-2. POST / PUT / PATCH / DELETE 讀 `XSRF-TOKEN` cookie，放進 `X-XSRF-TOKEN` header。缺少或不符時回 **403**（`detail`: `XSRF token 驗證失敗。`），這是前端程式錯誤，不要拿去 refresh。
+2. POST / PUT / PATCH / DELETE 讀 `XSRF-TOKEN` cookie，放進 `X-XSRF-TOKEN` header。缺少或不符時回 **403**（`detail`: `XSRF token 驗證失敗。`），不要拿去 refresh；唯一可以重送的情況見第 6 節。
 3. GET 不需要 XSRF header。
 
 ### fetch
@@ -108,32 +108,38 @@ export const api = axios.create({
 
 - 一般 API 回 401 時呼叫一次 `POST /api/auth/refresh`，成功就**重送原請求一次**；refresh 失敗就導向登入頁。
 - **同一時間只能有一個 refresh 請求，跨分頁也一樣。** 後端沒有寬限期：同一個 refresh token 被送兩次，後端會判定為被盜用並撤銷登入，使用者會被強制登出。
-- 同一分頁內共用同一個 Promise；跨分頁用 Web Locks（`navigator.locks`）排隊，拿到鎖後先檢查 `XSRF-TOKEN` 是否已被別的分頁換掉，換掉了就不必再 refresh。
+- 同一分頁內共用同一個 Promise；跨分頁用 Web Locks（`navigator.locks`）排隊。
+- 拿到鎖後，比對目前的 `XSRF-TOKEN` 與**該請求送出時**的值：
+  - 不同：送出後已經換發過，直接重送，不再 refresh。不可以改用「收到 401 時」的值比對，否則較晚到的 401 會多換發一次，使其他重送中的請求收到 403。
+  - cookie 已消失：其他分頁已登出，導向登入頁。
+- 收到 403，且 `XSRF-TOKEN` 在請求送出後變過：header 是舊的 token、cookie 卻是新的，以新的 token 重送一次。後端在執行任何動作前就已拒絕，重送不會重複執行。
 
 ```ts
 let refreshing: Promise<boolean> | null = null;
 
-function refreshOnce(): Promise<boolean> {
-  refreshing ??= (async () => {
-    const before = readCookie('XSRF-TOKEN');
-    try {
-      return await navigator.locks.request('<ProjectName>-auth-refresh', async () => {
-        if (readCookie('XSRF-TOKEN') !== before) return true; // 其他分頁剛 refresh 過
-        const res = await send('/api/auth/refresh', { method: 'POST' });
-        return res.ok;
-      });
-    } finally {
+/** sentToken 是收到 401 的請求送出時的 XSRF token；回傳是否仍在登入狀態。 */
+function refreshOnce(sentToken: string | undefined): Promise<boolean> {
+  refreshing ??= navigator.locks
+    .request('<ProjectName>-auth-refresh', async () => {
+      const current = readCookie('XSRF-TOKEN');
+      if (current !== sentToken) return current !== undefined; // 已經換發過；cookie 消失則代表已登出
+      const res = await send('/api/auth/refresh', { method: 'POST' });
+      return res.ok;
+    })
+    .finally(() => {
       refreshing = null;
-    }
-  })();
+    });
   return refreshing;
 }
 
 export async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  const sentToken = readCookie('XSRF-TOKEN');
   const res = await send(path, init);
-  if (res.status !== 401 || path.startsWith('/api/auth/')) return res;
+  if (path.startsWith('/api/auth/')) return res;
+  if (res.status === 403 && readCookie('XSRF-TOKEN') !== sentToken) return send(path, init);
+  if (res.status !== 401) return res;
 
-  if (!(await refreshOnce())) {
+  if (!(await refreshOnce(sentToken))) {
     window.location.assign('/login');
     return res;
   }
@@ -141,7 +147,9 @@ export async function request(path: string, init: RequestInit = {}): Promise<Res
 }
 ```
 
-axios 的做法相同：在 response interceptor 裡遇到 401 呼叫 `refreshOnce()`（內部改用 `api.post('/api/auth/refresh')`），成功後 `api.request(error.config)` 重送一次，並用旗標避免重送的請求再次觸發 refresh。
+axios 的做法相同：在 request interceptor 把當下的 `XSRF-TOKEN` 記在 `config`，response interceptor 遇到 401 或 403 時依上述規則處理，`refreshOnce()` 內部改用 `api.post('/api/auth/refresh')`，以 `api.request(error.config)` 重送一次，並用旗標避免重送的請求再次觸發 refresh。
+
+Angular 的實作可用 `0-angular-project-setup` 產生（`core/auth/`）。
 
 ## 7. 登出
 
@@ -175,6 +183,6 @@ window.location.assign('/login');
 |---|---|---|
 | 400 | 欄位驗證失敗，`errors` 為各欄位的錯誤訊息 | 顯示在表單欄位 |
 | 401 | 未登入、access token 過期或登入已被撤銷 | 依第 6 節 refresh；login / refresh 本身的 401 → 顯示訊息或導向登入頁 |
-| 403 | XSRF token 不符，或沒有權限 | 不 refresh；XSRF 錯誤代表前端沒帶 header |
+| 403 | XSRF token 不符，或沒有權限 | 不 refresh；token 在送出後變過才重送一次（第 6 節），其餘顯示訊息 |
 | 404 | 資源不存在 | — |
 | 500 | 伺服器錯誤 | 顯示一般錯誤訊息 |
