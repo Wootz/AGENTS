@@ -1,0 +1,2 @@
+/* Tailwind 只負責版面與 RWD；元件外觀在 material-theme.scss 設定 */
+@import 'tailwindcss';

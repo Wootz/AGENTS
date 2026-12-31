@@ -34,6 +34,7 @@
 | :--- | :--- |
 | `0-project-agent-setup` | 建立或更新專案 `AGENTS.md` 與 `.agents/skills/` 實體副本；依專案選擇當下來源，匯出名稱移除 `0-`。專案規格使用 `doc-01-spec`，`to-spec` 留供本機個人使用 |
 | `0-dotnet-project-setup` | 從零建立 .NET 後端專案（Clean Architecture、CQRS、CPM） |
+| `0-angular-project-setup` | 從零建立 Angular 前端專案（Zoneless＋OnPush、Signal Forms、hey-api 型別；UI 選 Material 或 CDK＋Tailwind） |
 | `0-dotnet-vscode-debug-setup` | 設定 ASP.NET Core + SPA 的 VS Code 偵錯（F5 啟動、中斷點） |
 | `0-dotnet-spa-single-site` | 前端 SPA 併入 ASP.NET Core，單一站台部署 |
 | `0-dotnet-azure-deploy-script` | 以發行設定檔產生一鍵部署到 Azure App Service 的腳本 |

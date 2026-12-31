@@ -1,0 +1,44 @@
+{
+  "skill_name": "0-angular-project-setup",
+  "evals": [
+    {
+      "id": 0,
+      "name": "backoffice-with-dotnet-login",
+      "prompt": "後端已經好了，幫我在這個 repo 建立前端 Angular 專案，先做技術選型。UI 用 Material，這次只要骨架和登入頁。不用再問我，決定好就直接做，做完告訴我選了什麼、為什麼。",
+      "expected_output": "A frontend/ project scaffolded with --ui material --auth beside an existing FastEndpoints backend (cookie JWT login with reCAPTCHA): backend CORS and NumberHandling adjusted, types generated from the real OpenAPI document, the error format adapted to FastEndpoints, a login page matching the backend validator, documents updated.",
+      "files": ["A repo with a 0-dotnet-project-setup backend (FastEndpoints variant), README.md, AGENTS.md and docs/frontend-integration.md, and no frontend/"],
+      "assertions": [
+        "pnpm lint, pnpm test and pnpm build pass in frontend/",
+        "types.gen.ts is generated from the backend and contains no `number | string`",
+        "problem-details.ts parses FastEndpoints' errors array, covered by its spec",
+        "core/auth/auth-session.ts and auth-interceptor.ts keep the scaffolded logic (sentToken comparison, 403 resend)",
+        "The login page uses Signal Forms with the backend validator's rules and messages, and resets reCAPTCHA after a failure",
+        "accessToken is never read or stored by the frontend",
+        "SignalStore is not installed",
+        "docs/agents/angular-rules.md exists with the Material and Auth sections, and AGENTS.md points to it",
+        "README documents fnm and pnpm installation and a technology comparison table, with no template marker left",
+        "docs/frontend-integration.md no longer carries its own outdated refresh code",
+        "Existing backend tests are unchanged and pass"
+      ]
+    },
+    {
+      "id": 1,
+      "name": "event-site-multistep",
+      "prompt": "這個 repo 只有 docs/需求說明.md，幫我開新的前端，用 Angular，把需求裡的頁面做出來。畫面要照文件的顏色和尺寸，不要有 Material 的樣子。後端還沒好，先不用接。不用再問我，直接做完。",
+      "expected_output": "A frontend scaffolded with --ui cdk and without --auth; design tokens in @theme; a SignalStore for the multi-step registration, provided on the flow's parent route; the API types marked as pending.",
+      "files": ["docs/需求說明.md: a public event registration site with a three-step flow, brand colours and no backend yet"],
+      "assertions": [
+        "pnpm lint, pnpm test and pnpm build pass",
+        "@angular/material is not installed; @angular/cdk is",
+        "Colours from the document are defined in @theme and components contain no raw colour values",
+        "The multi-step state uses SignalStore scoped to the flow: route guards can inject it, and leaving the flow or switching to another event resets it",
+        "Later steps cannot be opened before the earlier ones are complete",
+        "Forms use Signal Forms",
+        "No auth code is scaffolded",
+        "The missing backend is marked with `TODO: ` and reported, not hidden behind invented endpoints",
+        "docs/agents/angular-rules.md exists with the CDK section, and AGENTS.md points to it",
+        "Every page works at 360px without horizontal scrolling"
+      ]
+    }
+  ]
+}

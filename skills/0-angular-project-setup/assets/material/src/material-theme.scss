@@ -1,0 +1,27 @@
+@use '@angular/material' as mat;
+
+// 全站的主題色、字型與元件密度只在這裡設定
+html {
+  height: 100%;
+  @include mat.theme(
+    (
+      color: mat.$azure-palette,
+      typography: (
+        plain-family:
+          #{'system-ui, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif'},
+        brand-family:
+          #{'system-ui, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif'},
+      ),
+      density: 0,
+    )
+  );
+}
+
+body {
+  height: 100%;
+  margin: 0;
+  color-scheme: light;
+  background-color: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-medium);
+}

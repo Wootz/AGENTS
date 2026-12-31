@@ -1,0 +1,32 @@
+@import 'tailwindcss';
+
+/* 全站的顏色、字型與尺寸只在這裡定義；元件使用 bg-primary、rounded-base、h-control 等 class，不寫色碼 */
+@theme {
+  --font-sans: system-ui, 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
+
+  --color-primary: #1d4ed8;
+  --color-primary-hover: #1e40af;
+  --color-on-primary: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f1f5f9;
+  --color-on-surface: #0f172a;
+  --color-on-surface-muted: #475569;
+  --color-outline: #64748b;
+  --color-divider: #cbd5e1;
+  --color-error: #b91c1c;
+
+  --radius-base: 8px;
+  --spacing-control: 44px; /* 按鈕與輸入框的高度 */
+}
+
+@layer base {
+  body {
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}

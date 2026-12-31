@@ -1,0 +1,2 @@
+# Prettier 只接受 LF；避免 Windows 的 git 轉成 CRLF 後檢查失敗
+* text=auto eol=lf
