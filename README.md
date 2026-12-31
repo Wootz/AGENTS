@@ -24,6 +24,7 @@
 
 | Skill | 用途 | 產出 |
 | :--- | :--- | :--- |
+| `0-doc-00-requirements` | 把原始需求（Word、PDF、筆記、POC）整理成系統說明與功能清單，標出建議值與待釐清問題；內部使用，不需要 SOW | `ref/`、`docs/系統說明.md`、`docs/功能清單.md` |
 | `0-doc-01-spec` | 依 SRS 寫功能規格（Spec Kit 格式），只寫 WHAT／WHY | `docs/specs/` |
 | `0-doc-02-plan` | 依已核准的 Spec 寫實作計畫與任務清單 | `docs/plans/` |
 | `0-doc-03-system-design` | 系統設計規格書（arc42 精簡版）與已知問題清單，結案或功能完成後同步 | `docs/architecture/`、`docs/已知問題.md` |
